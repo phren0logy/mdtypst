@@ -225,7 +225,26 @@ EOF
   echo "$driver"
 }
 
-font_warn() { :; }   # replaced in Task 7
+REQUIRED_FONTS=("Equity OT A" "Concourse OT 3" "Triplicate OT B")
+
+_missing_fonts() {
+  command_exists typst || return 0
+  local installed missing=() fam
+  installed="$(typst fonts 2>/dev/null)"
+  for fam in "${REQUIRED_FONTS[@]}"; do
+    grep -qiF -- "$fam" <<<"$installed" || missing+=("$fam")
+  done
+  printf '%s\n' "${missing[@]}"
+}
+
+font_warn() {
+  local missing; mapfile -t missing < <(_missing_fonts)
+  [ "${#missing[@]}" -eq 1 ] && [ -z "${missing[0]}" ] && missing=()
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo -e "${YELLOW}Note: missing fonts, falling back: ${missing[*]}${NC}" >&2
+  fi
+  return 0
+}
 
 do_compile() {
   if [ -n "$OUTPUT_FILE" ]; then
@@ -274,7 +293,18 @@ init_doc() {
   cp "$SCRIPT_DIR/templates/starter.md" "$out"
   echo -e "${GREEN}Created $out${NC} — edit it, then: mdtypst compile $out ${out%.md}.pdf"
 }
-check_fonts() { echo "TODO: check (Task 7)"; return 0; }
+check_fonts() {
+  command_exists typst || { echo -e "${RED}Error: typst is not installed${NC}"; return 1; }
+  local missing; mapfile -t missing < <(_missing_fonts)
+  # mapfile yields one empty element when there is no output; normalize.
+  [ "${#missing[@]}" -eq 1 ] && [ -z "${missing[0]}" ] && missing=()
+  if [ "${#missing[@]}" -eq 0 ]; then
+    echo -e "${GREEN}✓ All template fonts are installed.${NC}"; return 0
+  fi
+  echo -e "${YELLOW}Missing fonts (documents will fall back to Georgia/Arial/Courier):${NC}" >&2
+  printf '  - %s\n' "${missing[@]}" >&2
+  return 1
+}
 
 # --- argument parsing ---
 [ -z "${1:-}" ] && usage
