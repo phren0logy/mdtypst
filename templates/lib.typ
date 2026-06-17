@@ -68,21 +68,19 @@
 }
 
 // ---- Appendix: file list in three columns ----
-#let appendix(file-path, subtitle: "Sources of Information") = {
-  pagebreak()
-  let file-content = none
-  let read-error = false
-  if type(file-path) != str { read-error = true } else { file-content = read(file-path) }
-
-  if read-error or file-content == none or file-content.trim() == "" {
+// file-content must be an already-read string (caller does read() in the driver,
+// so the path resolves relative to the .md, not relative to this lib file).
+#let appendix(file-content, subtitle: "Sources of Information") = {
+  if type(file-content) != str or file-content.trim() == "" {
     heading(level: 1)[Appendix — #subtitle]
-    text(fill: red)[Error: File is empty or could not be read: #file-path]
+    text(fill: red)[Error: appendix file is empty or unreadable]
   } else {
     let file-lines = file-content.split("\n").filter(line => line.trim() != "")
     if file-lines.len() == 0 {
       heading(level: 1)[Appendix — #subtitle]
-      text(fill: red)[Error: File contains no valid entries: #file-path]
+      text(fill: red)[Error: appendix file is empty or unreadable]
     } else {
+      pagebreak()
       heading(level: 1)[Appendix — #subtitle]
       columns(3, gutter: 1em)[
         #set text(font: mono-font, size: 8pt)

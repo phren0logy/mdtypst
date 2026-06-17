@@ -217,7 +217,7 @@ generate_driver() {
 #body
 
 #if "signature" in meta { signature-block(..meta.at("signature")) }
-#if "appendix" in meta { appendix(meta.at("appendix")) }
+#if "appendix" in meta { appendix(read(meta.at("appendix"))) }
 #if "bibliography" in meta {
   bibliography(meta.at("bibliography"), style: "chicago-notes", title: none, full: false)
 }
