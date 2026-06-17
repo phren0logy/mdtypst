@@ -1,0 +1,25 @@
+# mdtypst configuration file example
+# Copy this file to ~/.config/mdtypst/config.toml and customize as needed
+#
+# TOML format documentation: https://toml.io/
+
+# Default template for markdown to typst conversions
+# This will be used when no template is specified via:
+#   - Command-line flag (--template)
+#   - Markdown frontmatter (template: ...)
+#
+# Template formats supported:
+#   1. Package notation: @namespace/package/file.typ or @namespace/package:version/file.typ
+#   2. Paths: ./file.typ, ~/file.typ, /abs/path.typ
+#   3. Empty/commented out: uses mdtypst's bundled default template
+#
+# Examples:
+# template = "@local/mypackage/template.typ"           # Local Typst package (latest version)
+# template = "@local/mypackage:1.0.0/template.typ"     # Specific version
+# template = "@preview/cool-template:2.1.0/template.typ"  # Preview package
+# template = "~/templates/custom.typ"                   # Home directory
+# template = "./my-template.typ"                        # Relative to current directory
+# template = "/abs/path/to/template.typ"                # Absolute path
+
+# Uncomment and set your preferred default template:
+# template = "~/templates/default.typ"

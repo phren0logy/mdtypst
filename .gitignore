@@ -1,0 +1,6 @@
+# Generated Typst/PDF output
+*.pdf
+example.typ
+
+# Local config
+config.toml
