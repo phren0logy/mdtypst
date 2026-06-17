@@ -108,7 +108,7 @@ Your Markdown content here…
 | `signature` | map | `{ name, credentials: [...] }` → signature block at end |
 | `appendix` | path | Text file → appended as an appendix |
 
-Path values (`bibliography`, `appendix`) are relative to the `.md` file.
+Path values (`bibliography`, `appendix`) are relative to the `.md` file. **Note:** `letterhead.logo` currently resolves relative to the template directory (a known v1 limitation) — use an absolute path.
 
 ## Citations
 
@@ -166,6 +166,11 @@ The bundled template is designed for Matthew Butterick's fonts:
 | Monospace | Triplicate OT B | Courier New |
 
 Documents compile correctly with fallbacks. Run `mdtypst check` to see which fonts are missing.
+
+## Limitations
+
+- **Math is not supported in v1.** cmarker does not render inline (`$...$`) or display (`$$...$$`) math — such text passes through literally as plain text. No MathJax, MiTeX, or Typst math integration is wired. If your document needs math, use a raw Typst file instead.
+- **Relative `letterhead.logo` paths** resolve relative to the template directory, not the `.md` file (a known v1 limitation). Use an **absolute path** for reliable results.
 
 ## Configuration
 

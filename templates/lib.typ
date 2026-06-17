@@ -70,15 +70,24 @@
 // ---- Appendix: file list in three columns ----
 // file-content must be an already-read string (caller does read() in the driver,
 // so the path resolves relative to the .md, not relative to this lib file).
-#let appendix(file-content, subtitle: "Sources of Information") = {
+// source: optional path string shown in error messages for easier debugging.
+#let appendix(file-content, subtitle: "Sources of Information", source: none) = {
   if type(file-content) != str or file-content.trim() == "" {
     heading(level: 1)[Appendix — #subtitle]
-    text(fill: red)[Error: appendix file is empty or unreadable]
+    if source != none {
+      text(fill: red)[Error: appendix file is empty: #source]
+    } else {
+      text(fill: red)[Error: appendix file is empty]
+    }
   } else {
     let file-lines = file-content.split("\n").filter(line => line.trim() != "")
     if file-lines.len() == 0 {
       heading(level: 1)[Appendix — #subtitle]
-      text(fill: red)[Error: appendix file is empty or unreadable]
+      if source != none {
+        text(fill: red)[Error: appendix file is empty: #source]
+      } else {
+        text(fill: red)[Error: appendix file is empty]
+      }
     } else {
       pagebreak()
       heading(level: 1)[Appendix — #subtitle]

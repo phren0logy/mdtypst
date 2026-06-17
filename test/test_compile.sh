@@ -23,4 +23,12 @@ assert_contains ".doc.mdtypst.typ" '@preview/cmarker:0.1.8' "driver pins cmarker
 assert_contains ".doc.mdtypst.typ" 'read("doc.md")' "driver reads the md by basename"
 assert_contains ".doc.mdtypst.typ" 'template as doc' "driver imports template"
 assert_contains "doc.typ" "HANDWRITTEN" "hand-written .typ untouched"
+
+# --- basename escaping: filename with a double quote ---
+qname='weird".md'
+printf '%s\n' '# Q' > "$qname"
+assert_success "$MDTYPST" compile "$qname"
+assert_file    '.weird".mdtypst.typ' "driver generated for quoted-name md"
+assert_contains '.weird".mdtypst.typ' 'read("weird\".md")' "basename quote escaped in driver"
+
 finish

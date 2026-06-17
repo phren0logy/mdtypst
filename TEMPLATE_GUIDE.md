@@ -241,6 +241,11 @@ mdtypst compile report.md report.pdf
 mdtypst watch report.md report.pdf
 ```
 
+## Limitations (v1)
+
+- **Math is not supported.** cmarker does not render inline (`$...$`) or display (`$$...$$`) math — such text passes through as literal characters in the PDF. No MathJax, MiTeX, or Typst math integration is wired in v1. Use a raw `.typ` file if your document requires math.
+- **Relative `letterhead.logo` paths** resolve relative to the template directory, not the `.md` file. Use an **absolute path** for reliable results (e.g., `/home/user/logos/logo.png`).
+
 ## Troubleshooting
 
 ### Template not found
