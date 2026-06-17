@@ -253,7 +253,7 @@ do_watch() {
   if [ -n "$OUTPUT_FILE" ]; then
     local ext="${OUTPUT_FILE##*.}"
     if [ "$ext" != "pdf" ]; then
-      echo -e "${RED}Error: only .pdf output is supported (got .$ext).${NC}" >&2
+      echo -e "${RED}Error: only .pdf output is supported (got .$ext). HTML/other formats are out of scope.${NC}" >&2
       exit 1
     fi
   fi
@@ -262,11 +262,7 @@ do_watch() {
   local driver
   driver="$(generate_driver "$INPUT_FILE" "$RESOLVED_TEMPLATE" "$LIB_TYP")"
   echo -e "${GREEN}Generated driver: $driver${NC}"
-  # Use a path relative to CWD so typst resolves the md file's read() call from
-  # the same directory, matching the --root / semantics.
-  local driver_rel
-  driver_rel="$(realpath --relative-to="$(pwd)" "$driver" 2>/dev/null || echo "$driver")"
-  local cmd=(typst watch --root / "$driver_rel")
+  local cmd=(typst watch --root / "$driver")
   [ -n "$OUTPUT_FILE" ] && cmd+=("$OUTPUT_FILE")
   cmd+=("${TYPST_ARGS[@]}")
   echo -e "${BLUE}Watching $INPUT_FILE (edit the .md; typst recompiles on save). Ctrl+C to stop.${NC}"

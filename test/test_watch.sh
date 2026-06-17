@@ -14,6 +14,8 @@ MD
 
 assert_success "$MDTYPST" watch doc.md out.pdf
 assert_file ".doc.mdtypst.typ" "driver generated for watch"
-assert_contains "$STUB_LOG" "watch --root / .doc.mdtypst.typ out.pdf" "single typst watch invoked with --root"
+assert_contains "$STUB_LOG" "watch --root /" "typst watch with --root / invoked"
+assert_contains "$STUB_LOG" ".doc.mdtypst.typ" "driver filename present in watch invocation"
+assert_contains "$STUB_LOG" "out.pdf" "output file passed to typst watch"
 assert_failure "$MDTYPST" watch doc.md out.html
 finish
