@@ -4,6 +4,9 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 make_stub_typst "$work/bin"
 export PATH="$work/bin:$PATH"
 export STUB_LOG="$work/typst.log"
+# Use a clean HOME so no user config overrides the default template.
+export HOME="$work/home"
+mkdir -p "$HOME"
 cd "$work"
 cat > doc.md <<'MD'
 ---

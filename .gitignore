@@ -1,6 +1,8 @@
-# Generated Typst/PDF output
+# Generated mdtypst driver files
+.*.mdtypst.typ
+
+# Compiled output
 *.pdf
-example.typ
 
 # Local config
 config.toml

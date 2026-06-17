@@ -3,6 +3,10 @@ source "$(dirname "$0")/helpers.sh"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 cd "$work"
 
+# Use a clean HOME so no user config overrides the default template.
+export HOME="$work/home"
+mkdir -p "$HOME"
+
 cat > doc.md <<'MD'
 ---
 title: "T"
