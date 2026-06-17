@@ -117,7 +117,7 @@ fallbacks (Georgia / Arial / Courier New), so documents render — degraded — 
 //   #if "bibliography" in meta { bibliography(meta.bibliography, style: "chicago-notes", title: none, full: false) }
 ```
 
-**Verified by spike (cmarker 0.1.8 + typst 0.14.2):**
+**Verified by spike (cmarker 0.1.8 + typst 0.14.2; target runtime is 0.15):**
 - `render-with-metadata(metadata-block: "frontmatter-yaml")` returns `(dict, content)`.
 - YAML decodes to **native Typst types** — `show-cover: true`→bool, `toc-depth: 2`→int,
   `author: [..]`→array, `signature: {..}`→dict. No string-coercion needed.
@@ -231,11 +231,12 @@ bundled template by absolute path, so no install is needed for the primary workf
 
 ## Dependencies
 
-- **Required:** `typst` (developed/verified against 0.14.2), `bash`.
+- **Required:** `typst` — **targets 0.15** (latest). Uses no 0.15-only features, so it also runs
+  on 0.14.2. Verified empirically on 0.14.2 (the version currently available via the Omarchy
+  stable mirror; 0.15 is in upstream Arch and will arrive once the mirror promotes it).
 - **Fetched automatically by typst:** `@preview/cmarker:0.1.8` (downloaded on first compile).
 - **Optional fonts:** Equity / Concourse / Triplicate (Butterick). Fallbacks built in.
 - **Removed:** `pandoc`, `inotify-tools`.
-- Note: Typst 0.15's multi-bibliography is not required; the design targets 0.14.2.
 
 ## Testing checklist
 
