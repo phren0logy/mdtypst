@@ -268,7 +268,12 @@ do_watch() {
   echo -e "${BLUE}Watching $INPUT_FILE (edit the .md; typst recompiles on save). Ctrl+C to stop.${NC}"
   exec "${cmd[@]}"
 }
-init_doc()    { echo "TODO: init (Task 6)"; }
+init_doc() {
+  local out="$1"
+  [ -e "$out" ] && { echo -e "${RED}Error: '$out' already exists${NC}" >&2; exit 1; }
+  cp "$SCRIPT_DIR/templates/starter.md" "$out"
+  echo -e "${GREEN}Created $out${NC} — edit it, then: mdtypst compile $out ${out%.md}.pdf"
+}
 check_fonts() { echo "TODO: check (Task 7)"; return 0; }
 
 # --- argument parsing ---
