@@ -249,7 +249,29 @@ do_compile() {
     fi
   fi
 }
-do_watch()    { echo "TODO: watch (Task 5)"; }
+do_watch() {
+  if [ -n "$OUTPUT_FILE" ]; then
+    local ext="${OUTPUT_FILE##*.}"
+    if [ "$ext" != "pdf" ]; then
+      echo -e "${RED}Error: only .pdf output is supported (got .$ext).${NC}" >&2
+      exit 1
+    fi
+  fi
+  command_exists typst || { echo -e "${RED}Error: typst is not installed${NC}"; exit 1; }
+  font_warn
+  local driver
+  driver="$(generate_driver "$INPUT_FILE" "$RESOLVED_TEMPLATE" "$LIB_TYP")"
+  echo -e "${GREEN}Generated driver: $driver${NC}"
+  # Use a path relative to CWD so typst resolves the md file's read() call from
+  # the same directory, matching the --root / semantics.
+  local driver_rel
+  driver_rel="$(realpath --relative-to="$(pwd)" "$driver" 2>/dev/null || echo "$driver")"
+  local cmd=(typst watch --root / "$driver_rel")
+  [ -n "$OUTPUT_FILE" ] && cmd+=("$OUTPUT_FILE")
+  cmd+=("${TYPST_ARGS[@]}")
+  echo -e "${BLUE}Watching $INPUT_FILE (edit the .md; typst recompiles on save). Ctrl+C to stop.${NC}"
+  exec "${cmd[@]}"
+}
 init_doc()    { echo "TODO: init (Task 6)"; }
 check_fonts() { echo "TODO: check (Task 7)"; return 0; }
 
