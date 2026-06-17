@@ -225,12 +225,28 @@ EOF
   echo "$driver"
 }
 
+font_warn() { :; }   # replaced in Task 7
+
 do_compile() {
+  if [ -n "$OUTPUT_FILE" ]; then
+    local ext="${OUTPUT_FILE##*.}"
+    if [ "$ext" != "pdf" ]; then
+      echo -e "${RED}Error: only .pdf output is supported (got .$ext). HTML/other formats are out of scope.${NC}" >&2
+      exit 1
+    fi
+  fi
+  command_exists typst || { echo -e "${RED}Error: typst is not installed${NC}"; exit 1; }
+  font_warn
   local driver
   driver="$(generate_driver "$INPUT_FILE" "$RESOLVED_TEMPLATE" "$LIB_TYP")"
   echo -e "${GREEN}Generated driver: $driver${NC}"
   if [ -n "$OUTPUT_FILE" ]; then
-    echo "TODO: compile (Task 4)"   # replaced in Task 4
+    echo -e "${GREEN}Compiling $driver → $OUTPUT_FILE...${NC}"
+    if typst compile --root / "$driver" "$OUTPUT_FILE" "${TYPST_ARGS[@]}"; then
+      echo -e "${GREEN}✓ $OUTPUT_FILE${NC}"
+    else
+      echo -e "${RED}✗ Compilation failed${NC}"; exit 1
+    fi
   fi
 }
 do_watch()    { echo "TODO: watch (Task 5)"; }
