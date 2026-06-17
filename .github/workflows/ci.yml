@@ -1,0 +1,14 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: typst-community/setup-typst@v4
+        with:
+          typst-version: "0.15.0"
+      - name: Install pdfinfo (poppler)
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Smoke test (no Butterick fonts → fallback path)
+        run: bash test/smoke.sh
