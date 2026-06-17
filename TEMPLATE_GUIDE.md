@@ -158,10 +158,10 @@ letterhead:
   services:
     - "Consulting"
     - "Research"
-  logo: /abs/path/to/logo.png
+  logo: logo.png
 ```
 
-**Note:** The `logo` path currently resolves relative to the template directory, not the `.md` file (a known limitation to be fixed in a future release). Use an **absolute path** for reliable results.
+**Note:** Like `bibliography` and `appendix`, the `logo` path is resolved relative to the `.md` file.
 
 ### Citations
 
@@ -244,7 +244,6 @@ mdtypst watch report.md report.pdf
 ## Limitations (v1)
 
 - **Math is not supported.** cmarker does not render inline (`$...$`) or display (`$$...$$`) math — such text passes through as literal characters in the PDF. No MathJax, MiTeX, or Typst math integration is wired in v1. Use a raw `.typ` file if your document requires math.
-- **Relative `letterhead.logo` paths** resolve relative to the template directory, not the `.md` file. Use an **absolute path** for reliable results (e.g., `/home/user/logos/logo.png`).
 
 ## Troubleshooting
 

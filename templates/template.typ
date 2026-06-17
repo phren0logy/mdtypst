@@ -23,7 +23,10 @@
 
 #let _letterhead-column(lh) = [
   #if "logo" in lh and lh.at("logo") != none [
-    #image(lh.at("logo"), width: 100%)
+    // The CLI driver pre-builds the logo into an image (so a relative path
+    // resolves relative to the .md). A bare string path is still accepted for
+    // direct template use, where it resolves relative to the calling .typ.
+    #{ let _logo = lh.at("logo"); if type(_logo) == str { image(_logo, width: 100%) } else { _logo } }
     #v(0.5em)
   ]
   #text(size: 8pt)[

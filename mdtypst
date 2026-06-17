@@ -216,6 +216,18 @@ generate_driver() {
   scope: (image: (src, ..args) => image(src, ..args)),
 )
 
+// Build a relative letterhead logo here (in the driver) so its path resolves
+// relative to the .md, not the template module.
+#{
+  if "letterhead" in meta and type(meta.letterhead) == dictionary {
+    let lh = meta.letterhead
+    if "logo" in lh and type(lh.logo) == str {
+      lh.logo = image(lh.logo, width: 100%)
+      meta.letterhead = lh
+    }
+  }
+}
+
 #show: doc.with(..meta)
 #body
 

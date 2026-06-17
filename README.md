@@ -78,7 +78,7 @@ letterhead:
   services:
     - "Consulting"
     - "Research"
-  logo: /abs/path/to/logo.png
+  logo: logo.png
 bibliography: references.bib
 signature:
   name: "Jane Smith"
@@ -108,7 +108,7 @@ Your Markdown content here…
 | `signature` | map | `{ name, credentials: [...] }` → signature block at end |
 | `appendix` | path | Text file → appended as an appendix |
 
-Path values (`bibliography`, `appendix`) are relative to the `.md` file. **Note:** `letterhead.logo` currently resolves relative to the template directory (a known v1 limitation) — use an absolute path.
+Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
 
 ## Citations
 
@@ -170,7 +170,6 @@ Documents compile correctly with fallbacks. Run `mdtypst check` to see which fon
 ## Limitations
 
 - **Math is not supported in v1.** cmarker does not render inline (`$...$`) or display (`$$...$$`) math — such text passes through literally as plain text. No MathJax, MiTeX, or Typst math integration is wired. If your document needs math, use a raw Typst file instead.
-- **Relative `letterhead.logo` paths** resolve relative to the template directory, not the `.md` file (a known v1 limitation). Use an **absolute path** for reliable results.
 
 ## Configuration
 
