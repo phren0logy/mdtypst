@@ -61,13 +61,24 @@ go mod init github.com/phren0logy/mdtypst
 # Resolve the CURRENT canonical import paths/versions. Charm v2 may live under a
 # versioned path (.../v2). Run these, then read go.mod for the exact require lines.
 go get github.com/spf13/cobra@latest
-go get github.com/charmbracelet/fang@latest
-go get github.com/charmbracelet/huh/v2@latest || go get github.com/charmbracelet/huh@latest
-go get github.com/charmbracelet/lipgloss/v2@latest || go get github.com/charmbracelet/lipgloss@latest
+go get charm.land/fang/v2@latest
+go get charm.land/huh/v2@latest
+go get charm.land/lipgloss/v2@latest
 go get golang.org/x/term@latest
-go doc github.com/charmbracelet/fang Execute   # confirm Execute + option names (WithVersion, WithColorSchemeFunc)
+go mod tidy
+# Confirm the EXACT v2 API surface used by later tasks (the github.com/...v2 paths
+# resolve, but upstream's canonical path is the charm.land vanity import — pick ONE
+# and use it verbatim everywhere; the charm.land form is recommended):
+go doc charm.land/fang/v2 Execute            # WithVersion, WithColorSchemeFunc
+go doc charm.land/fang/v2 ColorScheme        # its FIELDS (needed by ui.FangColorScheme)
+go doc charm.land/huh/v2 Theme               # NOTE: Theme is an INTERFACE
+go doc charm.land/huh/v2 ThemeFunc           # the func-adapter implementing Theme
+go doc charm.land/huh/v2 ThemeBase           # signature: func(isDark bool) *Styles
+go doc charm.land/huh/v2 Styles              # flat fields: Title, Description, ... (NO .Focused)
+go doc charm.land/huh/v2 NewFilePicker
+go doc charm.land/lipgloss/v2/table Table
 ```
-Record the resolved import paths (used verbatim in every later task). If huh/lipgloss resolve to a `/v2` path, that is the v2 stack the constraints require — use it. Ensure go.mod shows a single lipgloss major.
+Record the resolved import paths and these signatures (used verbatim in every later task). **Commit to the `charm.land/...` vanity paths** (`charm.land/fang/v2`, `charm.land/huh/v2`, `charm.land/lipgloss/v2`, `charm.land/lipgloss/v2/table`) and replace the `github.com/charmbracelet/...` placeholders in later code blocks with them. Ensure `go.mod` shows a single lipgloss major (v2).
 
 - [ ] **Step 2: Write the failing test**
 
@@ -132,7 +143,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/charmbracelet/fang" // use the path resolved in Step 1
+	"charm.land/fang/v2" // path resolved in Step 1
 	"github.com/phren0logy/mdtypst/cmd"
 )
 
@@ -170,7 +181,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 - Test: `internal/ui/ui_test.go`
 
 **Interfaces:**
-- Produces: `ui.OK`, `ui.Err`, `ui.Info` (`lipgloss.Style`); `ui.Check = "✓"`, `ui.Cross = "✗"`; `ui.HuhTheme() *huh.Theme`; `ui.FangColorScheme(lipgloss.LightDarkFunc) fang.ColorScheme` (signature per the Fang version resolved in Task 1). Used by cmd (Fang), init (Huh), check/compile output.
+- Produces: `ui.OK`, `ui.Err`, `ui.Info` (`lipgloss.Style`); `ui.Check = "✓"`, `ui.Cross = "✗"`; `ui.HuhTheme() huh.Theme` (returns the **interface value**, not a pointer); `ui.FangColorScheme(lipgloss.LightDarkFunc) fang.ColorScheme` (a **required** deliverable — Task 12 wires it). Used by cmd (Fang), init (Huh), check/compile output.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -185,10 +196,14 @@ func TestStylesRenderAndThemeBuilds(t *testing.T) {
 	if got := OK.Render("ok"); got == "" {
 		t.Fatal("OK style rendered empty")
 	}
-	if HuhTheme() == nil {
+	if HuhTheme() == nil { // huh.Theme is an interface; nil-check is valid
 		t.Fatal("HuhTheme returned nil")
 	}
 }
+
+// Compile-time guarantee that FangColorScheme exists with the wiring signature
+// Task 12 relies on (concrete signature confirmed via go doc in Task 1).
+var _ = FangColorScheme
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -198,14 +213,15 @@ Expected: FAIL — package/symbols undefined.
 
 - [ ] **Step 3: Implement `internal/ui/ui.go`**
 
-Use the lipgloss/huh v2 import paths from Task 1. Concrete starting implementation (adjust constructor names to the resolved version's API, confirmed via `go doc`):
+Use the **charm.land** v2 paths and the API confirmed in Task 1. `huh.Theme` is an interface; built-in themes are `func(isDark bool) *huh.Styles`; `huh.Styles` has **flat** fields (`Title`, …) — there is no `Focused.Title`.
 
 ```go
 package ui
 
 import (
-	"github.com/charmbracelet/huh/v2"        // path from Task 1
-	"github.com/charmbracelet/lipgloss/v2"   // path from Task 1
+	"charm.land/fang/v2"          // path from Task 1
+	"charm.land/huh/v2"           // path from Task 1
+	"charm.land/lipgloss/v2"      // path from Task 1
 )
 
 var (
@@ -223,15 +239,29 @@ const (
 	Cross = "✗"
 )
 
-// HuhTheme returns the shared form theme so init matches the rest of the CLI.
-func HuhTheme() *huh.Theme {
-	t := huh.ThemeBase() // or huh.ThemeCharm(); confirm available constructors via go doc
-	t.Focused.Title = t.Focused.Title.Foreground(accent)
-	return t
+// HuhTheme returns the shared form theme (the huh.Theme INTERFACE) so init
+// matches the rest of the CLI. huh.ThemeFunc adapts a func(isDark) *Styles.
+func HuhTheme() huh.Theme {
+	return huh.ThemeFunc(func(isDark bool) *huh.Styles {
+		s := huh.ThemeBase(isDark)
+		s.Title = s.Title.Foreground(accent) // flat field, NOT s.Focused.Title
+		return s
+	})
+}
+
+// FangColorScheme builds the shared Fang color scheme. Fill the ColorScheme
+// fields confirmed via `go doc charm.land/fang/v2 ColorScheme` in Task 1
+// (e.g. Base/Title/Description/ErrorText…) from accent/good/bad.
+func FangColorScheme(c lipgloss.LightDarkFunc) fang.ColorScheme {
+	return fang.ColorScheme{
+		// Title:       accent,
+		// ErrorHeader: ... ,
+		// (set the actual fields the version exposes)
+	}
 }
 ```
 
-If the resolved Fang version exposes a color-scheme hook, add `FangColorScheme(...)` here returning a scheme built from `accent/good/bad`; if its signature is uncertain, confirm with `go doc <fang> WithColorSchemeFunc` and implement to match. (Wiring it into `fang.Execute` happens in Task 12.)
+(The `FangColorScheme` body is filled to the real `fang.ColorScheme` fields recorded in Task 1; the function and its signature are mandatory so Task 12's `fang.WithColorSchemeFunc(ui.FangColorScheme)` compiles. If `huh.ThemeFunc` turns out to be a direct func type rather than an adapter constructor, pass the closure as confirmed by `go doc`.)
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -769,12 +799,13 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 
 ---
 
-### Task 7: Template package (`templates/typst.toml`, `embed.go`, re-exports) + `internal/pkgcache` + drift test
+### Task 7: Template package (`templates/typst.toml`, `mdtypst.typ` entrypoint, `embed.go`) + `internal/pkgcache` + drift test
 
 **Files:**
-- Create: `templates/typst.toml`, `templates/embed.go`, `internal/pkgcache/pkgcache.go`
-- Modify: `templates/template.typ` (re-export helpers)
+- Create: `templates/typst.toml`, `templates/mdtypst.typ`, `templates/embed.go`, `internal/pkgcache/pkgcache.go`
 - Test: `internal/pkgcache/pkgcache_test.go`
+
+(`templates/template.typ` and `lib.typ` are **not** modified — a dedicated entrypoint re-exports their symbols, avoiding any glob-reexport ambiguity.)
 
 **Interfaces:**
 - Consumes: `templateref.Version`.
@@ -790,8 +821,10 @@ package pkgcache
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/phren0logy/mdtypst/internal/driver"
 	"github.com/phren0logy/mdtypst/internal/templateref"
 )
 
@@ -802,7 +835,7 @@ func TestEnsureInstallsPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := filepath.Join(data, "typst", "packages", "local", "mdtypst", templateref.Version)
-	for _, f := range []string{"typst.toml", "template.typ", "lib.typ"} {
+	for _, f := range []string{"typst.toml", "mdtypst.typ", "template.typ", "lib.typ"} {
 		if _, err := os.Stat(filepath.Join(base, f)); err != nil {
 			t.Errorf("missing installed file %s: %v", f, err)
 		}
@@ -818,14 +851,15 @@ func TestEnsureIsIdempotent(t *testing.T) {
 func TestVersionDrift(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "templates", "typst.toml"))
 	if err != nil { t.Fatal(err) }
-	if want := "version = \"" + templateref.Version + "\""; !contains(string(b), want) {
+	if want := `version = "` + templateref.Version + `"`; !strings.Contains(string(b), want) {
 		t.Errorf("typst.toml version != templateref.Version (%s)", templateref.Version)
 	}
+	// The driver's import string must carry the same version (spec drift req).
+	imp := "@local/mdtypst:" + templateref.Version
+	if !strings.Contains(driver.Render(imp), imp) {
+		t.Errorf("driver import string does not match version %s", templateref.Version)
+	}
 }
-
-func contains(s, sub string) bool { return len(s) >= len(sub) && (func() bool {
-	for i := 0; i+len(sub) <= len(s); i++ { if s[i:i+len(sub)] == sub { return true } }
-	return false })() }
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -841,10 +875,19 @@ Expected: FAIL — package/symbols undefined and files absent.
 [package]
 name = "mdtypst"
 version = "0.1.0"
-entrypoint = "template.typ"
+entrypoint = "mdtypst.typ"
 authors = ["Andrew Nanton"]
 license = "MIT"
 description = "Butterick-styled report template for mdtypst"
+```
+
+`templates/mdtypst.typ` (the package entrypoint — re-exports exactly the three symbols the driver imports, with no ambiguity about glob re-export):
+
+```typst
+// Package entrypoint for @local/mdtypst. Re-exports the template and helpers
+// the generated driver imports: `template`, `signature-block`, `appendix`.
+#import "template.typ": template
+#import "lib.typ": signature-block, appendix
 ```
 
 `templates/embed.go`:
@@ -854,18 +897,11 @@ package templates
 
 import "embed"
 
-//go:embed template.typ lib.typ typst.toml
+//go:embed mdtypst.typ template.typ lib.typ typst.toml
 var FS embed.FS
 ```
 
-Modify `templates/template.typ` — add a re-export near the top (after the existing `#import "lib.typ": *`) so the package entrypoint exposes the helpers the driver imports:
-
-```typst
-// Re-export helpers so `@local/mdtypst` consumers get them from the entrypoint.
-#import "lib.typ": signature-block, appendix
-```
-
-(`template` is already defined in this file; with this line, `signature-block` and `appendix` are also importable from the package entrypoint.)
+`template.typ`/`lib.typ` are unchanged. (`template.typ` already exports `template`; `lib.typ` already exports `signature-block`/`appendix`; the entrypoint simply gathers all three.)
 
 - [ ] **Step 4: Implement `internal/pkgcache/pkgcache.go`**
 
@@ -1097,7 +1133,7 @@ package fonts
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss/v2/table" // path from Task 1
+	"charm.land/lipgloss/v2/table" // path from Task 1
 	"github.com/phren0logy/mdtypst/internal/ui"
 )
 
@@ -1240,7 +1276,16 @@ date: "{{.Date}}"
 show-cover: {{.ShowCover}}
 show-toc: {{.ShowTOC}}
 toc-depth: {{.TOCDepth}}
-# confidentiality: false   # uncomment to disable the footer notice
+# confidentiality: false       # uncomment to disable the footer notice
+# bibliography: refs.bib       # .bib file (relative to this .md) → footnote citations
+# letterhead:                  # cover-page letterhead column
+#   name: "Your Org"
+#   contact: "you@example.com"
+#   logo: logo.png             # relative to this .md
+# signature:
+#   name: "Your Name"
+#   credentials: ["Title"]
+# appendix: sources.txt        # text file → file-list appendix
 ---
 
 # Introduction
@@ -1319,6 +1364,18 @@ func TestResolveTemplatePriority(t *testing.T) {
 	// no flag → frontmatter
 	r, _ = resolveTemplate("", md)
 	if r.Import != "@preview/fm:1.0.0" { t.Errorf("frontmatter expected, got %q", r.Import) }
+}
+
+func TestResolveTemplateRelativeFileSpec(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "tpl"), 0o755)
+	os.WriteFile(filepath.Join(dir, "tpl", "x.typ"), []byte("#let template(..a, body) = body"), 0o644)
+	md := filepath.Join(dir, "doc.md")
+	os.WriteFile(md, []byte("---\ntemplate: ./tpl/x.typ\n---\n# x\n"), 0o644)
+	r, err := resolveTemplate("", md)
+	if err != nil { t.Fatal(err) }
+	if r.Import != "tpl/x.typ" { t.Errorf("Import=%q want tpl/x.typ", r.Import) }
+	if r.Root != dir { t.Errorf("Root=%q want %q", r.Root, dir) }
 }
 
 func TestCompileRejectsNonPDF(t *testing.T) {
@@ -1469,21 +1526,53 @@ func newCompileCmd() *cobra.Command {
 
 `cmd/watch.go` — same skeleton, `Use: "watch <doc.md> [out.pdf]"`, the same `.pdf` guard, but call `typstcli.Watch(ref.Root, drv, out, filepath.Base(md), cmd.Flags().Args()[...] passthrough)`. Capture passthrough via `c.Flags().SetInterspersed(false)` is unnecessary; instead read args after `--` from `cmd.ArgsLenAtDash()`:
 
+Extract the positional/passthrough split into a pure, testable helper (in `cmd/watch.go`):
+
 ```go
+// splitAtDash separates positional args from post-"--" passthrough args.
+// dash is cobra's Command.ArgsLenAtDash() (-1 when no "--" was given).
+func splitAtDash(args []string, dash int) (pos, pass []string) {
+    if dash < 0 {
+        return args, nil
+    }
+    return args[:dash], args[dash:]
+}
+
+// in watch RunE:
 RunE: func(cmd *cobra.Command, args []string) error {
-    // positional md/out are args[:dash]; passthrough are args[dash:]
-    dash := cmd.ArgsLenAtDash()
-    var passthrough []string
-    pos := args
-    if dash >= 0 { pos, passthrough = args[:dash], args[dash:] }
+    pos, passthrough := splitAtDash(args, cmd.ArgsLenAtDash())
     md := pos[0]
     var out string
-    if len(pos) == 2 { out = pos[1]; /* .pdf guard as in compile */ }
+    if len(pos) == 2 {
+        out = pos[1]
+        if strings.ToLower(filepath.Ext(out)) != ".pdf" {
+            return fmt.Errorf("only .pdf output is supported (got %s)", filepath.Ext(out))
+        }
+    }
     ref, err := resolveTemplate(tmpl, md); if err != nil { return err }
     drv, err := driver.Write(md, ref.Import); if err != nil { return err }
     return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), passthrough)
 },
 ```
+
+Add to `cmd/compile_test.go`:
+
+```go
+func TestSplitAtDash(t *testing.T) {
+	pos, pass := splitAtDash([]string{"doc.md", "out.pdf", "--open"}, 2)
+	if len(pos) != 2 || pos[0] != "doc.md" || pos[1] != "out.pdf" {
+		t.Errorf("pos = %v", pos)
+	}
+	if len(pass) != 1 || pass[0] != "--open" {
+		t.Errorf("pass = %v", pass)
+	}
+	if pos, pass := splitAtDash([]string{"doc.md"}, -1); len(pos) != 1 || pass != nil {
+		t.Errorf("no-dash split wrong: pos=%v pass=%v", pos, pass)
+	}
+}
+```
+
+Note: `cobra.RangeArgs(1, 2)` validates **positional** count; with `--`, the post-dash tokens are still in `args` but excluded from the positional count by `ArgsLenAtDash`. Set `Args: cobra.MinimumNArgs(1)` on `watch` (not `RangeArgs`) so passthrough tokens don't trip the upper bound, and validate `len(pos) <= 2` manually inside `RunE`.
 
 Update `cmd/root.go` to attach them:
 
@@ -1628,9 +1717,10 @@ func newCheckCmd() *cobra.Command {
 package cmd
 
 import (
+	"errors"
 	"os"
 
-	"github.com/charmbracelet/huh/v2" // path from Task 1
+	"charm.land/huh/v2" // path from Task 1
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"github.com/phren0logy/mdtypst/internal/scaffold"
@@ -1657,7 +1747,7 @@ func newInitCmd() *cobra.Command {
 				huh.NewGroup(
 					huh.NewInput().Title("Title").Value(&d.Title).
 						Validate(func(s string) error {
-							if s == "" { return huh.ErrInputRequired }
+							if s == "" { return errors.New("title is required") }
 							return nil
 						}),
 					huh.NewInput().Title("Author").Value(&d.Author),
@@ -1677,14 +1767,17 @@ func newInitCmd() *cobra.Command {
 }
 ```
 
-(Confirm `huh.NewForm/NewGroup/NewInput/NewConfirm/ErrInputRequired/WithTheme` and `Value(*T)` against the pinned huh v2 via `go doc`; the structure is stable but exact names may differ. FilePicker/HideFunc groups for letterhead/signature/appendix may be added here once the base form compiles.)
+(Confirm `huh.NewForm/NewGroup/NewInput/NewConfirm/WithTheme` and `Value(*T)` against the pinned huh v2 via `go doc`. `huh.Theme` is an interface — `WithTheme(ui.HuhTheme())` passes the interface value, correct. **Scope note (accepted):** v1 `init` collects the core fields (title/author/date/cover/toc). The richer letterhead/signature/appendix collection via `huh.NewFilePicker` + conditional `NewGroup().WithHideFunc` is **deferred**; the scaffold emits those as commented frontmatter (Task 10) so the schema stays discoverable. Revisit the rich form once the base form ships.)
 
 Attach in `cmd/root.go`: `root.AddCommand(newCheckCmd(), newInitCmd())`.
 
 Add the **font preflight hook** to compile and watch — set on each command:
 
 ```go
-c.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+c.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+	if len(args) < 2 { // driver-only (no out.pdf) → don't pay for a font check
+		return nil
+	}
 	if typstcli.Available() {
 		if w := fonts.Warn(mustFonts()); w != "" {
 			fmt.Fprintln(cmd.ErrOrStderr(), w)
@@ -1694,7 +1787,7 @@ c.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 }
 ```
 
-where `mustFonts()` calls `typstcli.Fonts()` and returns nil on error (non-fatal). Keep it from blocking compile.
+where `mustFonts()` calls `typstcli.Fonts()` and returns nil on error (non-fatal). It runs only when an output is requested, so a driver-only `compile` pays nothing.
 
 Wire the **Fang color scheme** in `main.go` if Task 2 produced `ui.FangColorScheme` (use the option name confirmed in Task 1):
 
@@ -1798,9 +1891,9 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ### Task 14: Migration — remove bash tool, update docs
 
 **Files:**
-- Delete: `mdtypst` (bash), `test/helpers.sh`, `test/test_*.sh`, `test/smoke.sh`
+- Delete: `mdtypst` (bash) and the entire `test/` directory (all `*.sh`)
 - Modify: `README.md`, `CLAUDE.md`, `TEMPLATE_GUIDE.md`
-- Test: `cmd/integration_test.go` (already present) + full `go test ./...`
+- Test: `cmd/migration_test.go` (new) + full `go test ./...`
 
 **Interfaces:** none.
 
@@ -1834,8 +1927,9 @@ Expected: FAIL — bash files still present.
 - [ ] **Step 3: Remove bash, tag note, update docs**
 
 ```bash
-git tag bash-final   # preserve the last bash version for mid-migration users
-git rm mdtypst test/helpers.sh test/test_*.sh test/smoke.sh
+git tag bash-final          # preserve the last bash version for mid-migration users
+git rm mdtypst              # the bash CLI
+git rm -r test/             # all bash test scripts (helpers/smoke/test_*.sh)
 ```
 
 Rewrite `README.md`, `CLAUDE.md`, `TEMPLATE_GUIDE.md` so they describe the Go tool:
@@ -1870,11 +1964,27 @@ These need external accounts/repos and a real tag, so they're done by hand after
 
 ## Self-Review
 
-**Spec coverage:** pipeline + `--input` + `--diagnostic-format short` (Tasks 6, 8, 11); `--root` removal / md-dir root + external-template common-ancestor (Task 5, 11); template embed + `@local` install + drift test (Task 7); dependency budget incl. shared v2 theme (Tasks 1, 2, 9, 12); commands compile/watch/init/check with Cobra `RunE`/`Args`/`MarkFlagFilename`/`ValidArgsFunction`/`PersistentPreRunE` (Tasks 11, 12); Huh FilePicker/validate/HideFunc + non-TTY fallback (Tasks 10, 12 — base form in 12, FilePicker/HideFunc clusters noted for extension there); Fang owns completions/manpages, no bespoke command (Tasks 1, 12); `lipgloss/table` check (Task 9); config/frontmatter single-key parsing (Tasks 3, 4); testing incl. integration + drift (Tasks 7, 11); GoReleaser homebrew_casks/aurs/universal/ldflags (Task 13); migration + bash removal + last-bash tag (Task 14); deferred Universe (follow-up). ✅
+**Spec coverage:** pipeline + `--input` + `--diagnostic-format short` (Tasks 6, 8, 11); `--root` removal / md-dir root + external-template common-ancestor (Task 5, 11); template embed + `@local` install + drift test (Task 7); dependency budget incl. shared v2 theme (Tasks 1, 2, 9, 12); commands compile/watch/init/check with Cobra `RunE`/`Args`/`MarkFlagFilename`/`ValidArgsFunction`/`PersistentPreRunE` (Tasks 11, 12); Huh validate + non-TTY fallback (Tasks 10, 12 — core form; FilePicker/HideFunc clusters explicitly deferred, see scope decision below); Fang owns completions/manpages, no bespoke command (Tasks 1, 12); `lipgloss/table` check (Task 9); config/frontmatter single-key parsing (Tasks 3, 4); testing incl. integration + drift (Tasks 7, 11); GoReleaser homebrew_casks/aurs/universal/ldflags (Task 13); migration + bash removal + last-bash tag (Task 14); deferred Universe (follow-up). ✅
 
 **Placeholder scan:** Charm-API steps say "confirm via `go doc` against the pinned version and adjust names" — these are concrete code blocks with a verification step for a fast-moving external API, not logic placeholders. No `TODO`/`TBD`/"handle errors appropriately" remain.
 
 **Type/name consistency:** `templateref.Version`, `templateref.Ref{Import,Root}`, `driver.Render/Path/Write`, `pkgcache.Ensure`, `typstcli.{CompileArgs,WatchArgs,Compile,Watch,Fonts,Available}`, `fonts.{Required,Missing,Table,Warn}`, `scaffold.{Data,Default,Markdown,Write}`, `ui.{OK,Err,Info,Check,Cross,HuhTheme}`, `cmd.resolveTemplate` are used consistently across tasks. The `@local/mdtypst:`+Version import string matches between Task 6 (driver) and Task 7 (install path/drift test).
 
-## Known follow-up within the plan
-- The Huh form in Task 12 implements the core fields; the FilePicker path fields and `WithHideFunc` letterhead/signature/appendix clusters from the spec are added as an extension once the base form compiles against the pinned huh v2 (same task, after the green base form) — keep them in scope for Task 12's reviewer.
+## Accepted v1 scope decision (was a review finding)
+- `init`'s interactive form collects the **core** fields (title/author/date/cover/toc). The richer
+  `huh.NewFilePicker` path fields and conditional `NewGroup().WithHideFunc` letterhead/signature/
+  appendix clusters are **explicitly deferred** to a follow-up — the static scaffold (Task 10)
+  emits those keys as commented frontmatter so the full schema stays discoverable. Accepted
+  reduction, not a silent hole.
+
+## Resolved review findings (advisor pass on the plan)
+- Huh v2 API corrected: `Theme` is an interface via `huh.ThemeFunc(func(isDark bool) *huh.Styles)`,
+  flat `Styles.Title` (no `Focused.Title`), `errors.New(...)` instead of a nonexistent
+  `huh.ErrInputRequired`.
+- `charm.land/...` vanity paths pinned across Fang/Huh/Lip Gloss(+table).
+- `ui.FangColorScheme` is a required, compile-tested Task 2 deliverable (Task 12 wires it).
+- Dedicated `templates/mdtypst.typ` entrypoint replaces the glob-reexport tweak.
+- Drift test also asserts the driver import string; `strings.Contains` instead of a hand-rolled helper.
+- Added tests: relative-template-spec resolution (Task 11) and the watch `--`-split helper (Task 11).
+- Task 14 removes `test/` wholesale (`git rm -r test/`).
+- Font preflight gated to output-producing runs (no cost on driver-only `compile`).
