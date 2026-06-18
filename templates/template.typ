@@ -121,7 +121,8 @@
       // Markdown anchor link to a heading, [text](#slug). (TOC and footnote
       // links use location destinations, not labels, so they are untouched.)
       context {
-        let ref = text(fill: link-color, font: heading-font, tracking: caps-tracking,
+        // Native kerning only — no added letterspacing on the reference.
+        let ref = text(fill: link-color, font: heading-font,
           features: ("smcp",))[#smallcaps(it.body)]
         let els = query(it.dest)
         if els.len() > 0 {
