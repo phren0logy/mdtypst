@@ -79,7 +79,7 @@
 
   // Oldstyle figures in running text (Butterick); caps contexts override to lining.
   set text(font: body-font, size: 12pt, lang: "en", kerning: true, ligatures: true,
-    number-type: "old-style")
+    number-type: "old-style", hyphenate: true)
   set par(justify: false, leading: 0.6em, spacing: 1.0em)
 
   let conf-content = if confidentiality == false { none } else if confidentiality == none { default-confidentiality } else { [#confidentiality] }
@@ -159,13 +159,11 @@
   }
 
   set page(header: if not show-cover { none } else {
-    context pad(right: -0.5in)[
-      #align(right)[
-        #text(font: heading-font, fill: header-gray, size: 8pt, number-type: "lining")[
-          #_first-author(author) \
-          #if date != none [#date \ ]
-          Page #counter(page).display() of #counter(page).final().first()
-        ]
+    context align(right)[
+      #text(font: heading-font, fill: header-gray, size: 8pt, number-type: "lining")[
+        #_first-author(author) \
+        #if date != none [#date \ ]
+        Page #counter(page).display() of #counter(page).final().first()
       ]
     ]
   }, header-ascent: 0.25in)
