@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"charm.land/huh/v2"
 	cterm "github.com/charmbracelet/x/term"
@@ -26,24 +27,36 @@ func newInitCmd() *cobra.Command {
 			if !interactive {
 				return scaffold.Write(path, scaffold.Default())
 			}
-			d := scaffold.Default()
+			// Start text fields EMPTY (defaults shown as placeholders) so typed
+			// input replaces rather than appends to a pre-filled default. Confirm
+			// toggles keep their defaults.
+			def := scaffold.Default()
+			d := def
+			d.Title, d.Author, d.Date = "", "", ""
 			form := huh.NewForm(
 				huh.NewGroup(
 					huh.NewInput().Title("Title").Value(&d.Title).
 						Validate(func(s string) error {
-							if s == "" {
+							if strings.TrimSpace(s) == "" {
 								return errors.New("title is required")
 							}
 							return nil
 						}),
-					huh.NewInput().Title("Author").Value(&d.Author),
-					huh.NewInput().Title("Date").Value(&d.Date),
+					huh.NewInput().Title("Author").Placeholder(def.Author).Value(&d.Author),
+					huh.NewInput().Title("Date").Placeholder(def.Date).Value(&d.Date),
 					huh.NewConfirm().Title("Cover page?").Value(&d.ShowCover),
 					huh.NewConfirm().Title("Table of contents?").Value(&d.ShowTOC),
 				),
 			).WithTheme(ui.HuhTheme())
 			if err := form.Run(); err != nil {
 				return err
+			}
+			// Fall back to defaults for any optional field left blank.
+			if strings.TrimSpace(d.Author) == "" {
+				d.Author = def.Author
+			}
+			if strings.TrimSpace(d.Date) == "" {
+				d.Date = def.Date
 			}
 			return scaffold.Write(path, d)
 		},
