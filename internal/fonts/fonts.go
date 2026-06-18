@@ -8,7 +8,8 @@ import (
 )
 
 // Required is the ordered list of fonts that mdtypst templates expect.
-var Required = []string{"Equity OT A", "Concourse OT 3", "Triplicate OT B"}
+// Concourse OT 3 is used for headings; Concourse OT 6 for the cover title.
+var Required = []string{"Equity OT A", "Concourse OT 3", "Concourse OT 6", "Triplicate OT B"}
 
 // Missing returns the elements of Required that are absent from installed.
 // Matching is case-insensitive substring search against the joined list.

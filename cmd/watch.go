@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -43,6 +44,9 @@ func newWatchCmd() *cobra.Command {
 				return fmt.Errorf("too many positional arguments (got %d, want 1 or 2)", len(pos))
 			}
 			md := pos[0]
+			if _, err := os.Stat(md); err != nil {
+				return fmt.Errorf("input file not found: %s", md)
+			}
 			var out string
 			if len(pos) == 2 {
 				out = pos[1]

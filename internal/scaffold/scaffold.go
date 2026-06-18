@@ -57,7 +57,7 @@ func Markdown(d Data) string {
 // Write refuses to overwrite an existing path.
 func Write(path string, d Data) error {
 	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%s already exists", path)
+		return fmt.Errorf("file already exists: %s", path)
 	}
 	return os.WriteFile(path, []byte(Markdown(d)), 0o644)
 }

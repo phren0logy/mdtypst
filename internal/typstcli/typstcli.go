@@ -27,8 +27,13 @@ func WatchArgs(root, driver, out, mdfile string, passthrough []string) []string 
 
 func Compile(root, driver, out, mdfile string) error {
 	cmd := exec.Command("typst", CompileArgs(root, driver, out, mdfile)...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	// compile uses --diagnostic-format short (one line per diagnostic), so we
+	// can drop the noisy per-fallback "unknown font family" warnings line-by-line.
+	fw := newFilterWriter(os.Stderr, dropFontWarning)
+	cmd.Stdout, cmd.Stderr = os.Stdout, fw
+	err := cmd.Run()
+	fw.flush()
+	return err
 }
 
 func Watch(root, driver, out, mdfile string, passthrough []string) error {

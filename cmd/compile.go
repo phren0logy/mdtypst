@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -36,6 +37,9 @@ func newCompileCmd() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			md := args[0]
+			if _, err := os.Stat(md); err != nil {
+				return fmt.Errorf("input file not found: %s", md)
+			}
 			var out string
 			if len(args) == 2 {
 				out = args[1]
@@ -55,7 +59,11 @@ func newCompileCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "Generated driver:", drv)
 				return nil
 			}
-			return typstcli.Compile(ref.Root, drv, out, filepath.Base(md))
+			if err := typstcli.Compile(ref.Root, drv, out, filepath.Base(md)); err != nil {
+				// typst already printed its diagnostics; keep our message terse.
+				return fmt.Errorf("typst could not compile %s", filepath.Base(md))
+			}
+			return nil
 		},
 	}
 	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")

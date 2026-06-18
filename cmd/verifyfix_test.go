@@ -3,11 +3,27 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/phren0logy/mdtypst/internal/pkgcache"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 )
+
+// A missing input file must give a clear, specific error before any typst run
+// (not a cryptic "exit status 1").
+func TestCompileMissingInputGivesClearError(t *testing.T) {
+	dir := t.TempDir()
+	c := NewRoot()
+	c.SetArgs([]string{"compile", filepath.Join(dir, "nope.md"), filepath.Join(dir, "out.pdf")})
+	err := c.Execute()
+	if err == nil {
+		t.Fatal("expected an error for a missing input file")
+	}
+	if !strings.Contains(err.Error(), "not found") {
+		t.Errorf("error should say the input file was not found, got: %v", err)
+	}
+}
 
 // Regression: a relative .md path with a relative local-file template must
 // resolve without "Rel: can't make X relative to ." (mdDir was relative).
