@@ -110,7 +110,29 @@
     #v(0.1em)
   ]
 
-  show link: it => text(fill: link-color, it)
+  // Links. External URLs keep the accent color (the only cue a URL is clickable).
+  // Internal references (e.g. a Markdown link to a heading, [text](#slug)) render
+  // in Concourse small caps + accent, with the target heading's page auto-appended.
+  show link: it => {
+    if type(it.dest) == str {
+      // External URL.
+      text(fill: link-color, it)
+    } else if type(it.dest) == label {
+      // Markdown anchor link to a heading, [text](#slug). (TOC and footnote
+      // links use location destinations, not labels, so they are untouched.)
+      context {
+        let ref = text(fill: link-color, font: heading-font, tracking: caps-tracking,
+          features: ("smcp",))[#smallcaps(it.body)]
+        let els = query(it.dest)
+        if els.len() > 0 {
+          let p = counter(page).at(els.first().location()).first()
+          [#ref (p.~#p)]
+        } else { ref }
+      }
+    } else {
+      it
+    }
+  }
   // Inline code and code blocks use the monospace face (not Typst's default).
   show raw: set text(font: mono-font)
   show quote: it => pad(left: 1.5em, right: 1.5em, block(

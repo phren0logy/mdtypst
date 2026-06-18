@@ -180,6 +180,24 @@ As Greenberg argues<!--raw-typst @greenberg2003-->, the framing is clear.
 
 The `#bibliography(...)` call is emitted after the document body; Typst resolves `@key` references document-wide. An unknown key is a hard compile error.
 
+### Internal cross-references (link to another section)
+
+Link to a heading in the same document with a Markdown anchor link, using the heading's
+**GitHub-style slug** (lowercase, spaces → hyphens, punctuation dropped):
+
+```markdown
+For the relevant history, see the [Substance Use](#substance-use-and-treatment-history) section.
+```
+
+The heading `# Substance Use and Treatment History` produces the slug
+`substance-use-and-treatment-history`. The reference renders in **Concourse small caps + the
+accent color, with the target's page number auto-appended** — e.g. "see SUBSTANCE USE (p. 7)".
+The page number updates automatically if the document reflows. An anchor with no matching heading
+is a hard compile error (so broken cross-references are caught).
+
+External links (`[text](https://…)`) keep the accent color but no small caps or page number. The
+table of contents and footnotes are unaffected.
+
 ## Distributing templates as packages
 
 To share a template via package notation:
