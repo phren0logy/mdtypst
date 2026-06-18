@@ -22,7 +22,7 @@ func newInitCmd() *cobra.Command {
 			if len(args) == 1 {
 				path = args[0]
 			}
-			interactive := !noInput && cterm.IsTerminal(uintptr(os.Stdout.Fd()))
+			interactive := !noInput && cterm.IsTerminal(uintptr(os.Stdout.Fd())) && cterm.IsTerminal(uintptr(os.Stdin.Fd()))
 			if !interactive {
 				return scaffold.Write(path, scaffold.Default())
 			}

@@ -10,6 +10,7 @@ func TestRenderContainsImportsAndInputRead(t *testing.T) {
 	for _, want := range []string{
 		`#import "@preview/cmarker:0.1.8"`,
 		`#import "@local/mdtypst:0.1.0": template as doc`,
+		`#import "@local/mdtypst:0.1.0": signature-block, appendix`,
 		`read(sys.inputs.at("mdfile"))`,
 		`#show: doc.with(..meta)`,
 		`bibliography(meta.at("bibliography")`,
@@ -17,6 +18,22 @@ func TestRenderContainsImportsAndInputRead(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("driver missing %q\n---\n%s", want, got)
 		}
+	}
+}
+
+func TestRenderCustomTemplateImportsHelpersFromBundled(t *testing.T) {
+	// When a custom (non-bundled) template is used, template comes from the custom
+	// path but helpers (signature-block, appendix) must come from the bundled package.
+	got := Render("my-template.typ")
+	if !strings.Contains(got, `#import "my-template.typ": template as doc`) {
+		t.Errorf("driver should import custom template as doc, got:\n%s", got)
+	}
+	// Helpers must still come from the bundled package, NOT from my-template.typ.
+	if strings.Contains(got, `#import "my-template.typ": template as doc, signature-block`) {
+		t.Errorf("driver must not import helpers from custom template, got:\n%s", got)
+	}
+	if !strings.Contains(got, `#import "@local/mdtypst:`) {
+		t.Errorf("driver must import helpers from @local/mdtypst, got:\n%s", got)
 	}
 }
 

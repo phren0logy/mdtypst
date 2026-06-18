@@ -19,9 +19,14 @@ func dir() string {
 }
 
 // Ensure installs the embedded template package into the Typst local package
-// directory for the current version, idempotently.
+// directory for the current version. It is a no-op if the package is already
+// installed (typst.toml already exists in the target directory).
 func Ensure() error {
 	target := dir()
+	// Skip installation when already present for this version.
+	if _, err := os.Stat(filepath.Join(target, "typst.toml")); err == nil {
+		return nil
+	}
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return err
 	}

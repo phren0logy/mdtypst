@@ -66,3 +66,48 @@ func TestSplitAtDash(t *testing.T) {
 		t.Errorf("no-dash split wrong: pos=%v pass=%v", pos, pass)
 	}
 }
+
+func TestResolveTemplateUsesConfigTier(t *testing.T) {
+	// When no flag and no frontmatter template, resolveTemplate should fall back
+	// to the value in ~/.config/mdtypst/config.toml.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cfgDir := filepath.Join(home, ".config", "mdtypst")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(cfgDir, "config.toml")
+	if err := os.WriteFile(cfgPath, []byte(`template = "@preview/cfg:1.0.0"`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Markdown file with no frontmatter template.
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	if err := os.WriteFile(md, []byte("# Hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := resolveTemplate("", md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Import != "@preview/cfg:1.0.0" {
+		t.Errorf("expected config tier @preview/cfg:1.0.0, got %q", r.Import)
+	}
+}
+
+func TestWatchRejectsTooManyPositionalArgs(t *testing.T) {
+	// watch only accepts 1 or 2 positional args; a third should be rejected.
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	if err := os.WriteFile(md, []byte("# x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.pdf")
+	extra := filepath.Join(dir, "extra.pdf")
+	c := NewRoot()
+	c.SetArgs([]string{"watch", md, out, extra})
+	err := c.Execute()
+	if err == nil {
+		t.Fatal("expected error for 3 positional args to watch")
+	}
+}

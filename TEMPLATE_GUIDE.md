@@ -29,7 +29,7 @@ The Markdown file is passed to the driver via `--input mdfile=<basename>`, so Ty
 
 ```bash
 mdtypst compile doc.md doc.pdf -t ./my-template.typ
-mdtypst watch   doc.md doc.pdf -t @local/mypackage/template.typ
+mdtypst watch   doc.md doc.pdf -t @local/mypackage:1.0.0
 ```
 
 ### Frontmatter
@@ -65,15 +65,16 @@ template: /abs/path/template.typ     # absolute path
 
 ### Package notation
 
-Templates distributed as Typst packages (in `~/.local/share/typst/packages/`):
+Templates distributed as Typst packages (in `~/.local/share/typst/packages/`) are referenced using the standard Typst package notation (`@namespace/name:version`). The version is mandatory; there is no `/file.typ` subpath — the package's `entrypoint` in `typst.toml` determines which file is loaded:
 
 ```yaml
-template: @local/mypackage/template.typ            # latest version
-template: @local/mypackage:1.0.0/template.typ      # specific version
-template: @preview/cool-template:2.1.0/template.typ
+template: @local/mypackage:1.0.0
+template: @preview/cool-template:2.1.0
 ```
 
-The bundled default template is installed as `@local/mdtypst:<version>` on first run.
+A custom package template must export `template` from its entrypoint (helpers `signature-block` and `appendix` are always supplied by the bundled `@local/mdtypst` package).
+
+The bundled default template is installed as `@local/mdtypst:<version>` on first run (when missing).
 
 ## Writing a custom template
 
@@ -137,7 +138,7 @@ All frontmatter keys use **kebab-case**:
 
 | Key | Type | Meaning |
 |-----|------|---------|
-| `template` | string | Template path or `@pkg/...`. Omit → bundled default. |
+| `template` | string | Template path or `@namespace/pkg:version`. Omit → bundled default. |
 | `title` | string | Document title |
 | `author` | string / list | Author(s) |
 | `date` | string | Report date |
@@ -202,11 +203,13 @@ authors = ["Your Name"]
 description = "My custom template"
 ```
 
-3. Reference it from any document:
+3. Reference it from any document using the `@namespace/name:version` notation (no `/file.typ` subpath — Typst uses the entrypoint from `typst.toml`):
 
 ```yaml
-template: @local/mypackage/template.typ
+template: @local/mypackage:1.0.0
 ```
+
+The package entrypoint must export `template`. Helper functions (`signature-block`, `appendix`) are always supplied by the bundled `@local/mdtypst` package, so custom packages need only export `template`.
 
 ## Complete example
 

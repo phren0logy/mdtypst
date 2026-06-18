@@ -58,7 +58,7 @@ sudo pacman -S typst
 
 ## First run
 
-On the first run, mdtypst installs its bundled template package into Typst's local package directory (`~/.local/share/typst/packages/local/mdtypst/<version>/`). This is idempotent — it runs silently on every invocation and reinstalls only if the directory is missing.
+On first use, mdtypst installs its bundled template package into Typst's local package directory (`~/.local/share/typst/packages/local/mdtypst/<version>/`). This is a no-op when the package is already present — it installs only when missing (e.g., first run or after a version upgrade).
 
 The driver Typst files import `@preview/cmarker:0.1.8`. Typst fetches this package from Typst Universe automatically on first compile (internet required). Subsequent runs work offline once the package is cached.
 
@@ -79,7 +79,7 @@ mdtypst check
 | `check` | Report whether the preferred fonts are installed |
 
 **Options (compile and watch):**
-- `-t, --template FILE` — custom template (path or `@namespace/package:version/file.typ`)
+- `-t, --template FILE` — custom template (path or `@namespace/package:version`)
 - `-- <args>` — pass remaining arguments to typst (e.g., `-- --open` to open the PDF)
 
 **Note on `--root`:** Assets referenced in your document (images, bibliography files, etc.) must live at or below the directory containing the `.md` file. mdtypst sets `--root` to the document directory automatically. You cannot reference files above the document root.
@@ -123,7 +123,7 @@ Your Markdown content here…
 
 | Key | Type | Meaning |
 |-----|------|---------|
-| `template` | string | Path or `@pkg/...` to a custom template. Omit → bundled default. |
+| `template` | string | Path or `@namespace/pkg:version` to a custom template. Omit → bundled default. |
 | `title` | string | Document title (cover page + PDF metadata) |
 | `author` | string / list | Author(s) (cover page + PDF metadata) |
 | `date` | string | Report date |

@@ -8,8 +8,8 @@
 #   Path:    ~/templates/my-template.typ
 #            ./relative/template.typ
 #            /abs/path/to/template.typ
-#   Package: @local/mypackage/template.typ
-#            @local/mypackage:1.0.0/template.typ
+#   Package: @local/mypackage:1.0.0
+#            @preview/cool-template:2.1.0
 #
 # Leave unset (or comment out) to use mdtypst's bundled default template.
 

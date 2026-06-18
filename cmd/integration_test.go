@@ -30,3 +30,46 @@ func TestCompileExampleProducesPDF(t *testing.T) {
 		t.Fatalf("expected non-empty PDF: %v", err)
 	}
 }
+
+// TestCompileCustomTemplateProducesPDF verifies that when a custom template is
+// used (one that exports only `template`, not `signature-block` or `appendix`),
+// compilation still succeeds because helpers are always pulled from the bundled
+// @local/mdtypst package rather than from the custom template.
+func TestCompileCustomTemplateProducesPDF(t *testing.T) {
+	if !typstcli.Available() {
+		t.Skip("typst not installed")
+	}
+	// Isolate the typst local package dir so Ensure + @local import resolve here.
+	xdg := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", xdg)
+	if err := pkgcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Write a minimal custom template that exports ONLY `template` (no helpers).
+	tmp := t.TempDir()
+	tplPath := filepath.Join(tmp, "mytpl.typ")
+	tplContent := `#let template(..args, body) = { body }`
+	if err := os.WriteFile(tplPath, []byte(tplContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Write a tiny markdown file beside the template (with minimal frontmatter
+	// so cmarker.render-with-metadata returns a dict, not none).
+	mdPath := filepath.Join(tmp, "doc.md")
+	mdContent := "---\ntitle: \"Test\"\n---\n\n# Hello\n\nThis is a test.\n"
+	if err := os.WriteFile(mdPath, []byte(mdContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(t.TempDir(), "doc.pdf")
+	c := NewRoot()
+	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("compile with custom template failed: %v", err)
+	}
+	fi, err := os.Stat(out)
+	if err != nil || fi.Size() == 0 {
+		t.Fatalf("expected non-empty PDF from custom template: %v", err)
+	}
+}
