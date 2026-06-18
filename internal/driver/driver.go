@@ -21,6 +21,9 @@ var tmpl = template.Must(template.New("driver").Parse(
   scope: (image: (src, ..args) => image(src, ..args)),
 )
 
+// A document with no YAML frontmatter yields meta == none; treat it as empty.
+#let meta = if meta == none { (:) } else { meta }
+
 #{
   if "letterhead" in meta and type(meta.letterhead) == dictionary {
     let lh = meta.letterhead

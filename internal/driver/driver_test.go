@@ -37,6 +37,14 @@ func TestRenderCustomTemplateImportsHelpersFromBundled(t *testing.T) {
 	}
 }
 
+func TestRenderNormalizesNoneMeta(t *testing.T) {
+	// A doc with no frontmatter makes cmarker return meta == none; the driver
+	// must coerce it to an empty dict so `in`/spread don't error.
+	if !strings.Contains(Render("@local/mdtypst:0.1.0"), "if meta == none") {
+		t.Fatal("driver must normalize a none meta to an empty dict")
+	}
+}
+
 func TestRenderHasNoUserStringInterpolation(t *testing.T) {
 	// The basename must not appear literally; it comes via sys.inputs.
 	if strings.Contains(Render("@local/mdtypst:0.1.0"), "doc.md") {
