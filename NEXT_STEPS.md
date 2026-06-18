@@ -10,16 +10,17 @@ Exercise the installed binary as a user would:
 - `mdtypst compile doc.md doc.pdf` — quiet output after the polish pass.
 - `mdtypst compile examples/report.md out.pdf` — full showcase (cover / TOC / letterhead / bibliography / signature / appendix); 4-page PDF with PDF metadata.
 - `mdtypst watch doc.md doc.pdf` — edit-and-save loop (Ctrl-C to stop).
-- `mdtypst check` — currently **exits 1** flagging `Concourse OT 6` (see open decision below).
+- `mdtypst check` — fallback-aware per-role report (see resolved note below).
 - Error paths: missing input, `.html` output, `init` over an existing file, custom `-t ./tpl.typ`.
 
-## Open decisions
+## Resolved decisions
 
-- **Cover-title font.** The template's title uses `Concourse OT 6`, which isn't installed on this
-  machine, so `check` reports it missing and the title falls back. Decide:
-  - (a) keep requiring `Concourse OT 6` (install it), or
-  - (b) switch the title to `Concourse OT 3` (already installed) — a one-line tweak in
-    `templates/template.typ` (`title-font`) + drop it from `internal/fonts/fonts.go` `Required`.
+- **Cover-title font (resolved).** `check` is now **fallback-aware**: it validates each font *role*
+  (Body / Headings / Cover title / Monospace) against its whole Butterick fallback chain and reports
+  the actual font it resolves to. The cover title's `Concourse OT 6` falls back to the older-named
+  `Concourse 6` (installed here), so the title already renders in the intended bold weight and
+  `check` passes. No font purchase or template change needed. (`internal/fonts/fonts.go` now uses
+  `Roles` instead of a flat `Required` list.)
 
 ## Release / distribution (when manual testing passes)
 

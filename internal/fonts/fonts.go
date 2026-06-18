@@ -7,45 +7,67 @@ import (
 	"github.com/phren0logy/mdtypst/internal/ui"
 )
 
-// Required is the ordered list of fonts that mdtypst templates expect.
-// Concourse OT 3 is used for headings; Concourse OT 6 for the cover title.
-var Required = []string{"Equity OT A", "Concourse OT 3", "Concourse OT 6", "Triplicate OT B"}
+// Role is a typographic role and the Butterick fonts that satisfy it, in
+// preference order. A role is satisfied if ANY of its fonts is installed.
+// Generic system fallbacks (Georgia/Arial/Courier) are intentionally excluded:
+// if only those are present the role renders in a generic face, which the
+// preflight should flag.
+type Role struct {
+	Label string
+	Fonts []string
+}
 
-// Missing returns the elements of Required that are absent from installed.
+// Roles mirror the template's font chains (Butterick names only). The check is
+// fallback-aware: e.g. the cover title is satisfied by "Concourse OT 6" OR the
+// older-named "Concourse 6".
+var Roles = []Role{
+	{"Body", []string{"Equity OT A", "Equity A"}},
+	{"Headings", []string{"Concourse OT 3", "Concourse 3"}},
+	{"Cover title", []string{"Concourse OT 6", "Concourse 6"}},
+	{"Monospace", []string{"Triplicate OT B", "Triplicate B"}},
+}
+
+// resolve returns the first font in the role that is installed, or "".
 // Matching is case-insensitive substring search against the joined list.
-func Missing(installed []string) []string {
+func resolve(installed []string, r Role) string {
 	joined := strings.ToLower(strings.Join(installed, "\n"))
+	for _, f := range r.Fonts {
+		if strings.Contains(joined, strings.ToLower(f)) {
+			return f
+		}
+	}
+	return ""
+}
+
+// Missing returns the labels of roles with no acceptable font installed.
+func Missing(installed []string) []string {
 	var miss []string
-	for _, f := range Required {
-		if !strings.Contains(joined, strings.ToLower(f)) {
-			miss = append(miss, f)
+	for _, r := range Roles {
+		if resolve(installed, r) == "" {
+			miss = append(miss, r.Label)
 		}
 	}
 	return miss
 }
 
-// Table renders a lipgloss table showing each required font and its status.
+// Table renders each role, the font it will actually use, and its status.
 func Table(installed []string) string {
-	missSet := map[string]bool{}
-	for _, m := range Missing(installed) {
-		missSet[m] = true
-	}
-	t := table.New().Headers("Font", "Status")
-	for _, f := range Required {
-		if missSet[f] {
-			t.Row(f, ui.Err.Render(ui.Cross+" missing"))
+	t := table.New().Headers("Role", "Font", "Status")
+	for _, r := range Roles {
+		if f := resolve(installed, r); f != "" {
+			t.Row(r.Label, f, ui.OK.Render(ui.Check+" found"))
 		} else {
-			t.Row(f, ui.OK.Render(ui.Check+" found"))
+			t.Row(r.Label, strings.Join(r.Fonts, " / "), ui.Err.Render(ui.Cross+" missing"))
 		}
 	}
 	return t.String()
 }
 
-// Warn returns a one-line warning if any required fonts are missing, or "".
+// Warn returns a one-line warning if any role has no acceptable font, or "".
 func Warn(installed []string) string {
 	miss := Missing(installed)
 	if len(miss) == 0 {
 		return ""
 	}
-	return ui.Err.Render("missing fonts (falling back): " + strings.Join(miss, ", "))
+	return ui.Err.Render("no installed font for: " + strings.Join(miss, ", "))
 }
