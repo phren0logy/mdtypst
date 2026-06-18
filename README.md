@@ -5,7 +5,7 @@
 Write documents in Markdown with YAML frontmatter. mdtypst generates a thin Typst driver that uses cmarker to parse your Markdown at compile time, applies a parameterized template, and produces a polished PDF.
 
 ```
-Markdown (.md)  →  [mdtypst generates driver .typ]  →  [typst compile/watch]  →  PDF
+Markdown (.md)  →  [mdtypst generates .<stem>.mdtypst.typ driver]  →  [typst compile/watch]  →  PDF
 ```
 
 ## Quick start
@@ -23,25 +23,51 @@ mdtypst watch report.md report.pdf
 
 ## Installation
 
-Clone the repo and put `mdtypst` on your PATH (or invoke it directly):
+### macOS (Homebrew)
 
 ```bash
-git clone https://github.com/yourusername/mdtypst
-export PATH="$PWD/mdtypst:$PATH"
+brew install --cask phren0logy/tap/mdtypst
 ```
 
-**Dependencies:**
-- `typst` 0.14+ (targets 0.15) — [install](https://github.com/typst/typst/releases)
-- `@preview/cmarker:0.1.8` — auto-fetched by typst on first use (requires internet)
+### Arch Linux (AUR)
 
-No other tools required.
+```bash
+yay -S mdtypst-bin
+# or: paru -S mdtypst-bin
+```
+
+### Go toolchain
+
+```bash
+go install github.com/phren0logy/mdtypst@latest
+```
+
+### Runtime dependency
+
+All installation methods require **typst** to be installed separately and on your `PATH`:
+
+```bash
+# macOS
+brew install typst
+
+# Arch Linux
+sudo pacman -S typst
+
+# Other: see https://github.com/typst/typst/releases
+```
+
+## First run
+
+On the first run, mdtypst installs its bundled template package into Typst's local package directory (`~/.local/share/typst/packages/local/mdtypst/<version>/`). This is idempotent — it runs silently on every invocation and reinstalls only if the directory is missing.
+
+The driver Typst files import `@preview/cmarker:0.1.8`. Typst fetches this package from Typst Universe automatically on first compile (internet required). Subsequent runs work offline once the package is cached.
 
 ## Commands
 
 ```
 mdtypst compile <input.md> [output.pdf] [-t template] [-- typst-args]
 mdtypst watch   <input.md> [output.pdf] [-t template] [-- typst-args]
-mdtypst init    <output.md>
+mdtypst init    [output.md]
 mdtypst check
 ```
 
@@ -49,12 +75,14 @@ mdtypst check
 |---------|-------------|
 | `compile` | Generate a driver `.typ` and, if an output path is given, compile it to PDF |
 | `watch` | Generate a driver and run `typst watch` (edit the `.md`; PDF updates automatically) |
-| `init` | Copy the starter document template to the given path |
+| `init` | Scaffold a starter document (interactive on a TTY, non-interactive otherwise) |
 | `check` | Report whether the preferred fonts are installed |
 
-**Options:**
+**Options (compile and watch):**
 - `-t, --template FILE` — custom template (path or `@namespace/package:version/file.typ`)
 - `-- <args>` — pass remaining arguments to typst (e.g., `-- --open` to open the PDF)
+
+**Note on `--root`:** Assets referenced in your document (images, bibliography files, etc.) must live at or below the directory containing the `.md` file. mdtypst sets `--root` to the document directory automatically. You cannot reference files above the document root.
 
 Only `.pdf` output is supported. HTML output is out of scope.
 
@@ -127,11 +155,11 @@ mdtypst looks for a template in this order:
 1. `-t/--template` command-line flag
 2. `template:` field in YAML frontmatter
 3. `template` key in `~/.config/mdtypst/config.toml`
-4. Bundled `templates/template.typ`
+4. Bundled `@local/mdtypst` package (installed on first run)
 
 ## Custom templates
 
-A custom template must export:
+A custom template must export a `template` function:
 
 ```typst
 #let template(

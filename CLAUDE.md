@@ -4,109 +4,128 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**mdtypst** is a Markdown-to-PDF converter built on Typst and `@preview/cmarker`. It generates a thin driver `.typ` file that uses cmarker to parse the Markdown at Typst compile time, applies a parameterized template, and compiles to PDF.
+**mdtypst** is a Markdown-to-PDF converter built on Typst and `@preview/cmarker`. It is a Go CLI that generates a thin driver `.typ` file which uses cmarker to parse the Markdown at Typst compile time, applies a parameterized template, and compiles to PDF.
 
 **Core workflow:**
 ```
 Markdown (.md) → [mdtypst generates .<stem>.mdtypst.typ driver] → [typst compile/watch] → PDF
 ```
 
-No intermediate conversion tool is involved. The Markdown is read directly by Typst via cmarker's `render-with-metadata` call in the generated driver.
+No intermediate conversion tool is involved. The Markdown is read directly by Typst via cmarker's `render-with-metadata` call in the generated driver, using `sys.inputs.at("mdfile")` to receive the filename.
 
 ## Key Commands
 
 ### Compile
 ```bash
-./mdtypst compile document.md              # Generate driver only (.<stem>.mdtypst.typ)
-./mdtypst compile document.md output.pdf   # Generate driver and compile to PDF
-./mdtypst compile document.md output.pdf -t ./custom.typ   # Custom template
+mdtypst compile document.md              # Generate driver only (.<stem>.mdtypst.typ)
+mdtypst compile document.md output.pdf   # Generate driver and compile to PDF
+mdtypst compile document.md output.pdf -t ./custom.typ   # Custom template
 ```
 
 ### Watch
 ```bash
-./mdtypst watch document.md output.pdf           # Generate driver, run typst watch
-./mdtypst watch document.md output.pdf -- --open # Pass flags through to typst
+mdtypst watch document.md output.pdf           # Generate driver, run typst watch
+mdtypst watch document.md output.pdf -- --open # Pass flags through to typst
 ```
 
 ### Init and Check
 ```bash
-./mdtypst init report.md    # Scaffold a starter document
-./mdtypst check             # Report whether template fonts are installed
+mdtypst init report.md    # Scaffold a starter document (interactive on TTY)
+mdtypst check             # Report whether template fonts are installed
 ```
 
 ### Testing
 ```bash
-# Run all unit tests
-for t in test/test_*.sh; do echo "== $t"; bash "$t" || exit 1; done
-
-# Run smoke test (compiles the full example to a real PDF)
-bash test/smoke.sh
+go test ./...         # Full test suite (all packages)
+go build ./...        # Verify the binary builds
 ```
 
 ## Architecture
 
-### Main Script: `mdtypst`
+### Go Package Map
 
-The `mdtypst` bash script is the single entry point. It orchestrates the pipeline:
+```
+main.go                       # Entry point: pkgcache.Ensure(), fang.Execute()
+cmd/
+  root.go                     # NewRoot() — builds Cobra command tree
+  compile.go                  # compile subcommand
+  watch.go                    # watch subcommand
+  init.go                     # init subcommand (Huh interactive form on TTY)
+  check.go                    # check subcommand (font preflight table)
+  resolve.go                  # resolveTemplate() — priority: flag > frontmatter > config > default
+internal/
+  config/        config.go    # Read ~/.config/mdtypst/config.toml → template key
+  frontmatter/   frontmatter.go  # Parse YAML frontmatter → template key
+  templateref/   templateref.go  # Ref{Import, Root}, Resolve(), Version constant
+  driver/        driver.go    # Render(), Path(), Write() — generate the .typ driver
+  pkgcache/      pkgcache.go  # Ensure() — install embedded template into Typst local packages
+  typstcli/      typstcli.go  # CompileArgs/WatchArgs/Compile/Watch/Fonts/Available
+  fonts/         fonts.go     # Required/Missing/Table/Warn — font preflight
+  scaffold/      scaffold.go  # Data/Default/Markdown/Write — mdtypst init scaffold
+  ui/            ui.go        # OK/Err/Info/Check/Cross/HuhTheme/FangColorScheme — shared styles
+templates/                    # Embedded template package (go:embed)
+  typst.toml
+  mdtypst.typ
+  template.typ
+  lib.typ
+```
 
-**Key functions:**
-- `extract_template_from_metadata()` — Reads YAML frontmatter to find `template:` field (needed before driver generation)
-- `read_config()` — Reads `~/.config/mdtypst/config.toml` for the default template setting
-- `resolve_template()` — Handles three template specification formats:
-  1. **Package notation**: `@namespace/package:version/file.typ` (resolves to `~/.local/share/typst/packages/`)
-  2. **Path notation**: `./file.typ`, `~/file.typ`, `/abs/path/file.typ` (expands relative to markdown file)
-  3. **Default**: Uses `templates/template.typ` bundled alongside the script
-- `generate_driver()` — Writes the `.typ` driver file beside the `.md` (named `.<stem>.mdtypst.typ`)
-- `_missing_fonts()` / `font_warn()` / `check_fonts()` — Font preflight using `typst fonts`
-- `do_compile()` — Generates driver then calls `typst compile --root /`
-- `do_watch()` — Generates driver then `exec typst watch --root /` (single process)
-- `init_doc()` — Copies `templates/starter.md` to the requested path
-- `check_fonts()` — Driver for `mdtypst check` subcommand
+### Driver / sys.inputs Model
 
-**Template resolution priority** (highest to lowest):
-1. Command-line flag: `-t/--template <value>`
-2. Markdown metadata: `template: <value>` in YAML frontmatter
-3. Config file: `~/.config/mdtypst/config.toml`
-4. Bundled default: `templates/template.typ`
+`driver.Write(mdPath, importPath)` generates `.<stem>.mdtypst.typ` beside the `.md`. The driver reads the Markdown file via `sys.inputs.at("mdfile")`, where `mdfile` is passed on the typst command line as `--input mdfile=<basename>`. This means:
 
-### Driver File
+1. Typst's dependency tracker sees the `read(sys.inputs.at("mdfile"))` call and recompiles automatically when the `.md` changes during `typst watch`.
+2. The `.md` basename is all that is needed because the driver always sits beside the `.md`.
 
-`generate_driver` writes `.<stem>.mdtypst.typ` beside the `.md`. It never overwrites a hand-written `<stem>.typ` (the driver name always starts with a dot). The driver:
+The typst invocations use:
+```bash
+# Compile:
+typst compile --root <md-dir> --input mdfile=<stem>.md --diagnostic-format short .<stem>.mdtypst.typ output.pdf
 
-1. Imports cmarker (`@preview/cmarker:0.1.8`) — auto-fetched on first use
-2. Imports the resolved template and `templates/lib.typ` by absolute path
-3. Calls `cmarker.render-with-metadata(read("<stem>.md"), ...)` — reads the `.md` by basename so the path is relative to the driver's own location (same directory)
-4. Calls `#show: doc.with(..meta)` to apply the template with frontmatter as named args
-5. Emits `signature-block`, `appendix`, and `bibliography` if those frontmatter keys are present
+# Watch:
+typst watch --root <md-dir> --input mdfile=<stem>.md .<stem>.mdtypst.typ [output.pdf] [passthrough...]
+```
 
-Because the driver references the `.md` by basename, `typst watch` tracks the `read()` dependency automatically. When you save the `.md`, Typst recompiles without any shell-level file watcher.
+### --root and Asset Paths
 
-### Watch Mode
+mdtypst sets `--root` to the document directory (or the common ancestor of the document directory and a local template file). Assets referenced in your document (images, bibliography files, logos) **must live at or below** the document directory. Files above the root are not accessible to Typst.
 
-Watch mode is a single `typst watch --root / <driver> [output.pdf]` process. There is no separate Markdown-watching loop. Typst's dependency tracking on the `read("<stem>.md")` call in the driver handles live recompilation.
+For the default bundled template (`@local/mdtypst`), package notation means Typst resolves it from its own package cache rather than a filesystem path, so `--root` stays at the document directory.
 
-Pass `-- <args>` to forward flags to typst (e.g., `-- --open` to open the PDF in a viewer).
+### Template Resolution
 
-### `--root /` flag
+`cmd/resolve.go` implements the priority chain:
 
-Both `do_compile` and `do_watch` invoke typst with `--root /`. This is required because the driver file imports the bundled template by absolute path (e.g., `/home/user/.local/share/...` or the script's own directory). Typst's default root is the directory of the input file; since the driver sits beside the `.md` and the template may be elsewhere on the filesystem, `--root /` widens Typst's file-read sandbox to the whole filesystem.
+1. `-t/--template` flag (command-line)
+2. `template:` key in YAML frontmatter (`internal/frontmatter`)
+3. `template` key in `~/.config/mdtypst/config.toml` (`internal/config`)
+4. Empty string → `templateref.Resolve("", mdDir)` → `@local/mdtypst:<Version>`
 
-**Trade-off:** `--root /` means Typst can import any file on the system from within a template or document. This is acceptable for a local CLI tool operating on your own files, but be aware of it when using untrusted third-party templates.
+`templateref.Resolve(spec, mdDir)` returns a `Ref{Import, Root}`:
+- **Empty spec**: `Ref{Import: "@local/mdtypst:<Version>", Root: mdDir}`
+- **@-prefixed spec**: `Ref{Import: spec, Root: mdDir}` (Typst resolves packages from its cache)
+- **Local file path**: Import is a relative path from the driver's directory; Root is `commonAncestor(mdDir, templateDir)`
 
-### Template System
+### First-Run Package Install
 
-Templates live in `templates/`:
+`main.go` calls `pkgcache.Ensure()` before any subcommand runs. This installs the files from `templates/` (embedded via `go:embed`) into:
 
-- **`templates/template.typ`** — The parameterized show function. Must export `#let template(<named-params>, ..rest, body)`. The `..rest` sink absorbs unknown frontmatter keys silently.
-- **`templates/lib.typ`** — Shared constants, font stacks, colors, and helper functions (`signature-block`, `appendix`).
-- **`templates/starter.md`** — Used by `mdtypst init`.
+```
+~/.local/share/typst/packages/local/mdtypst/<templateref.Version>/
+```
 
-**Font stacks** (primary / fallbacks):
-- Body: Equity OT A → Georgia / Times New Roman
-- Headings: Concourse OT 3 → Arial
-- Monospace: Triplicate OT B → Courier New
+The installed files are: `typst.toml`, `mdtypst.typ`, `template.typ`, `lib.typ`.
 
-Run `mdtypst check` to see which primary fonts are missing on the current system.
+`pkgcache.TestVersionDrift` asserts that `typst.toml`'s `version` field matches `templateref.Version`. When bumping the version, update `templateref.Version` in `internal/templateref/templateref.go`.
+
+### Bundled Template Package
+
+`templates/` contains the embedded Typst package. Key files:
+
+- **`template.typ`** — The parameterized show function. Must export `#let template(<named-params>, ..rest, body)`.
+- **`lib.typ`** — Shared constants, font stacks, colors, helper functions (`signature-block`, `appendix`).
+- **`mdtypst.typ`** — Package entrypoint; re-exports `template`, `signature-block`, `appendix`.
+- **`typst.toml`** — Package manifest; version must match `templateref.Version`.
 
 ## Configuration
 
@@ -144,22 +163,26 @@ Unknown keys are absorbed by the template's `..rest` sink and ignored.
 
 ```
 mdtypst/
-├── mdtypst              # Main bash script (executable)
-├── templates/
-│   ├── template.typ     # Bundled default template (show-function)
-│   ├── lib.typ          # Shared constants, fonts, helpers
-│   └── starter.md       # Used by mdtypst init
-├── examples/
-│   └── report.md        # Example document (used by smoke test)
-├── test/
-│   ├── helpers.sh       # Assertion helpers for tests
-│   ├── smoke.sh         # End-to-end compile test
-│   ├── test_compile.sh
-│   ├── test_watch.sh
-│   ├── test_init.sh
-│   ├── test_check.sh
-│   ├── test_output.sh
-│   └── test_docs.sh
+├── main.go              # Entry point
+├── go.mod / go.sum      # Go module
+├── cmd/                 # Cobra subcommands + resolveTemplate
+├── internal/
+│   ├── config/          # Config file reader
+│   ├── driver/          # Driver file generator
+│   ├── fonts/           # Font preflight
+│   ├── frontmatter/     # YAML frontmatter parser (template key only)
+│   ├── pkgcache/        # @local/mdtypst package installer
+│   ├── scaffold/        # mdtypst init scaffold
+│   ├── templateref/     # Template spec resolver (Ref, Version)
+│   ├── typstcli/        # typst command wrappers
+│   └── ui/              # Shared Lip Gloss / Huh / Fang styles
+├── templates/           # Embedded Typst package (go:embed)
+│   ├── typst.toml
+│   ├── mdtypst.typ
+│   ├── template.typ
+│   └── lib.typ
+├── examples/            # Example documents
+├── docs/                # Specs and plans
 ├── config.toml.example  # Example configuration file
 ├── TEMPLATE_GUIDE.md    # Template customization guide
 └── CLAUDE.md            # This file
@@ -167,14 +190,44 @@ mdtypst/
 
 ## Dependencies
 
-**Required:**
-- `typst` (targets 0.15, tested on 0.14.2) — compilation and watch
-- `bash` — script runtime
+**Go module** (`github.com/phren0logy/mdtypst`):
+- `charm.land/fang/v2` — CLI framework (help, version, completions, man pages, error rendering)
+- `charm.land/huh/v2` — Interactive TUI forms (`mdtypst init`)
+- `charm.land/lipgloss/v2` — Terminal styling
+- `github.com/spf13/cobra` — Command/flag parsing
 
-**Auto-fetched by typst on first use:**
-- `@preview/cmarker:0.1.8` — CommonMark Markdown parser for Typst
+**Runtime (must be in PATH):**
+- `typst` (targets 0.15, tested on 0.14+) — compilation and watch
 
-**No other dependencies.** No separate file-watcher tool is needed; typst's built-in `read()` dependency tracking handles live recompilation.
+**Auto-fetched by typst on first compile:**
+- `@preview/cmarker:0.1.8` — CommonMark Markdown parser for Typst (requires internet on first use)
+
+## Build and Release
+
+### Local build
+
+```bash
+go build ./...          # Build binary
+go test ./...           # Run all tests
+```
+
+### Release (GoReleaser)
+
+Releases are cut by pushing a `v*` tag. The GitHub Actions workflow runs `goreleaser release`:
+
+- Builds universal binaries (amd64 + arm64) for macOS, Linux, Windows
+- Publishes to the `phren0logy/homebrew-tap` Homebrew cask
+- Publishes to the AUR as `mdtypst-bin`
+- Embeds `version` via `-ldflags "-X main.version={{ .Version }}"`
+
+Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
+
+### Version bump checklist
+
+1. Update `templateref.Version` in `internal/templateref/templateref.go`
+2. Update `version` field in `templates/typst.toml` to match
+3. `go test ./...` — `TestVersionDrift` asserts they match
+4. Tag: `git tag v<new-version> && git push --tags`
 
 ## Development Notes
 
@@ -185,21 +238,22 @@ mdtypst/
 3. Kebab-case parameter names match YAML frontmatter keys exactly
 4. File-path parameters (`bibliography`, `appendix`) are passed as strings; the driver resolves them
 5. The template receives decoded YAML values (native Typst types), not raw strings
+6. After changing `templates/`, run `go test ./internal/pkgcache/` to verify install integrity
 
-### When Modifying the Script
+### When Modifying the CLI
 
 1. Template resolution order matters — maintain priority: CLI > metadata > config > default
-2. Subcommands (`compile`, `watch`, `init`, `check`) are required — validate first
-3. Package notation regex: `^@([^/]+)/([^/:]+)(:([^/]+))?/(.+)$`
-4. Always expand `~` to `$HOME` for paths
-5. Make relative paths relative to markdown file directory, not CWD
-6. `-t/--template` is consumed by the script; unknown flags after `--` pass to typst
+2. Subcommands (`compile`, `watch`, `init`, `check`) are registered in `cmd/root.go`
+3. Package notation `@namespace/package:version/file` is handled by `templateref.Resolve` — do not parse it in `cmd/`
+4. Always expand `~` to `$HOME` for paths (handled in `templateref` via `expandTilde`)
+5. Make relative paths relative to markdown file directory, not CWD (done in `cmd/resolve.go`)
+6. `-t/--template` is consumed by the CLI; unknown flags after `--` pass to typst
 7. The driver is always named `.<stem>.mdtypst.typ` (leading dot keeps it hidden and gitignored)
-8. `do_watch` uses `exec` so the typst process replaces the shell (clean signal handling)
+8. Font preflight (`fonts.Warn`) runs only on output-producing invocations (output path is present)
 
 ### Testing Checklist
 
-- [ ] Default template (no template specified)
+- [ ] Default template (no template specified) → installs `@local/mdtypst` and uses it
 - [ ] Path template (`./template.typ`, `~/template.typ`, absolute path)
 - [ ] Package template (`@local/package/template.typ`, with/without version)
 - [ ] Template from command-line flag
@@ -207,24 +261,25 @@ mdtypst/
 - [ ] Template from config file
 - [ ] `compile` without output (generates driver only)
 - [ ] `compile` with output (generates driver and PDF)
-- [ ] `watch` (generates driver, exec's typst watch)
-- [ ] `init` (copies starter.md, refuses to overwrite)
-- [ ] `check` (font preflight, exit 0 = all present, exit 1 = missing)
+- [ ] `watch` (generates driver, runs `typst watch`)
+- [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`)
+- [ ] `check` (font preflight table, exit 0 = all present, exit 1 = missing)
 - [ ] Pass-through flags to typst (`-- --open`)
 - [ ] Non-.pdf output rejected with clear error
-- [ ] Error handling (missing files, invalid packages, invalid subcommands)
+- [ ] Error handling (missing files, invalid subcommands)
 - [ ] Driver never clobbers a hand-written `.typ` of the same stem
+- [ ] `TestVersionDrift` — `templateref.Version` matches `typst.toml`
 
 ### Common Issues
 
 **cmarker not found:**
 - On first use, typst fetches `@preview/cmarker:0.1.8` automatically (requires internet access)
-- If offline, pre-fetch: `typst compile` any driver once with internet, then cmarker is cached
+- If offline, pre-fetch: run `mdtypst compile` on any document once with internet access
 
 **Template not found:**
-- Check package installation: `ls ~/.local/share/typst/packages/`
+- Check package installation: `ls ~/.local/share/typst/packages/local/mdtypst/`
 - Verify path is relative to markdown file, not CWD
-- For packages, ensure the version directory exists
+- For custom packages, ensure the version directory exists
 
 **Font warnings:**
 - Run `mdtypst check` to see which fonts are missing
@@ -235,73 +290,78 @@ mdtypst/
 - Verify `typst` is installed and in PATH
 - The `.md` must be in the same directory as the driver (always true — mdtypst places them together)
 
+**Asset not found (image, bib, logo):**
+- Asset paths must be relative to the `.md` file
+- Assets must live at or below the document directory (`--root` is set to that directory)
+
 ## Example Workflow
 
 ```bash
 # Scaffold a new document
-./mdtypst init report.md
+mdtypst init report.md
 
 # Edit the document
 $EDITOR report.md
 
 # Compile to PDF
-./mdtypst compile report.md report.pdf
+mdtypst compile report.md report.pdf
 
 # Or watch and auto-compile (edit .md, PDF updates automatically)
-./mdtypst watch report.md report.pdf
+mdtypst watch report.md report.pdf
 
 # Check font availability
-./mdtypst check
+mdtypst check
 ```
 
 ## Technical Details
 
 ### Driver Generation
 
-`generate_driver <md_file> <template_path> <lib_path>` writes:
+`driver.Write(mdPath, importPath)` writes `.<stem>.mdtypst.typ`:
 
 ```typst
-// Generated by mdtypst — do not edit. Edit <stem>.md instead.
+// Generated by mdtypst — do not edit. Edit the .md instead.
 #import "@preview/cmarker:0.1.8"
-#import "<template_path>": template as doc
-#import "<lib_path>": signature-block, appendix
+#import "<importPath>": template as doc, signature-block, appendix
 
 #let (meta, body) = cmarker.render-with-metadata(
-  read("<stem>.md"),
+  read(sys.inputs.at("mdfile")),
   metadata-block: "frontmatter-yaml",
   scope: (image: (src, ..args) => image(src, ..args)),
 )
+
+// letterhead.logo → image() conversion omitted for brevity
 
 #show: doc.with(..meta)
 #body
 
 #if "signature" in meta { signature-block(..meta.at("signature")) }
-#if "appendix" in meta { appendix(read(meta.at("appendix"))) }
+#if "appendix" in meta { appendix(read(meta.at("appendix")), source: meta.at("appendix")) }
 #if "bibliography" in meta {
   bibliography(meta.at("bibliography"), style: "chicago-notes", title: none, full: false)
 }
 ```
 
-The template and lib paths are embedded as absolute paths so `--root /` lets typst resolve them regardless of where the driver sits.
-
 ### Typst Invocation
 
 ```bash
 # Compile:
-typst compile --root / .<stem>.mdtypst.typ output.pdf
+typst compile --root <md-dir> --input mdfile=<stem>.md \
+  --diagnostic-format short .<stem>.mdtypst.typ output.pdf
 
 # Watch:
-typst watch --root / .<stem>.mdtypst.typ [output.pdf] [extra-args...]
+typst watch --root <md-dir> --input mdfile=<stem>.md \
+  .<stem>.mdtypst.typ [output.pdf] [extra-args...]
 ```
 
-`--root /` widens Typst's file-read sandbox to the whole filesystem, which is required for absolute-path imports of the bundled template.
+`--diagnostic-format short` gives compact error output on compile. Watch mode omits it because typst's watch error display handles formatting differently.
 
 ### Typst Package Resolution
 
-Custom templates specified as `@namespace/package/file.typ` are resolved locally:
+Custom templates specified as `@namespace/package/file.typ` (or with a version: `@namespace/package:1.0.0/file.typ`) are resolved by Typst from its local package cache:
 
 ```
 ~/.local/share/typst/packages/<namespace>/<package>/<version>/<file.typ>
 ```
 
-When no version is specified, mdtypst finds the latest with: `ls -1 <package_dir> | sort -V | tail -n1`
+When no version is specified in a local-file `@local/...` reference, Typst uses the latest installed version directory.

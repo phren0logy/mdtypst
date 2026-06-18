@@ -6,11 +6,13 @@ How to use, customize, and create templates for mdtypst.
 
 mdtypst generates a Typst *driver* file (`.{stem}.mdtypst.typ`) beside your `.md`. The driver:
 
-1. Imports cmarker and calls `cmarker.render-with-metadata(read("your.md"))` to parse Markdown and decode YAML frontmatter into native Typst values.
+1. Imports `@preview/cmarker:0.1.8` and calls `cmarker.render-with-metadata(read(sys.inputs.at("mdfile")))` to parse Markdown and decode YAML frontmatter into native Typst values.
 2. Imports your template and calls `#show: template.with(..meta)` — passing all frontmatter keys as named arguments.
 3. Emits optional tail sections (`signature-block`, `appendix`, `bibliography`) based on frontmatter.
 
 The driver is regenerated each time you run `mdtypst compile` or `mdtypst watch`. **Do not edit it directly.** Edit your `.md` instead.
+
+The Markdown file is passed to the driver via `--input mdfile=<basename>`, so Typst's dependency tracker sees the read and recompiles automatically when you save the `.md` during `typst watch`.
 
 ## Template resolution priority
 
@@ -19,7 +21,7 @@ The driver is regenerated each time you run `mdtypst compile` or `mdtypst watch`
 | 1 (highest) | `-t/--template` flag on the command line |
 | 2 | `template:` key in YAML frontmatter |
 | 3 | `template` in `~/.config/mdtypst/config.toml` |
-| 4 (lowest) | Bundled `templates/template.typ` |
+| 4 (lowest) | Bundled `@local/mdtypst` package (installed on first run) |
 
 ## Specifying templates
 
@@ -59,6 +61,8 @@ template: ~/templates/template.typ   # home directory
 template: /abs/path/template.typ     # absolute path
 ```
 
+**Important:** Assets referenced in your document (images, bibliography files, logos) must live at or below the directory containing the `.md` file. mdtypst sets Typst's `--root` to the document directory (or the common ancestor of the document directory and the template directory for local file templates). Files above that root are not accessible.
+
 ### Package notation
 
 Templates distributed as Typst packages (in `~/.local/share/typst/packages/`):
@@ -68,6 +72,8 @@ template: @local/mypackage/template.typ            # latest version
 template: @local/mypackage:1.0.0/template.typ      # specific version
 template: @preview/cool-template:2.1.0/template.typ
 ```
+
+The bundled default template is installed as `@local/mdtypst:<version>` on first run.
 
 ## Writing a custom template
 
@@ -114,7 +120,7 @@ A custom template must be a `.typ` file that exports a function named `template`
 
 ## Bundled template features
 
-The bundled `templates/template.typ` supports:
+The bundled `@local/mdtypst` template supports:
 
 - Cover page with optional letterhead column (`letterhead:` frontmatter)
 - Running header with title and page numbers (after the cover)
@@ -161,7 +167,7 @@ letterhead:
   logo: logo.png
 ```
 
-**Note:** Like `bibliography` and `appendix`, the `logo` path is resolved relative to the `.md` file.
+**Note:** Like `bibliography` and `appendix`, the `logo` path is resolved relative to the `.md` file. The logo image must live at or below the document directory.
 
 ### Citations
 
