@@ -1,0 +1,31 @@
+version: 2
+
+builds:
+  - main: .
+    binary: mdtypst
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+universal_binaries:
+  - replace: true
+
+archives:
+  - formats: [tar.gz]
+
+homebrew_casks:
+  - repository:
+      owner: phren0logy
+      name: homebrew-tap
+    dependencies:
+      - formula: typst
+
+aurs:
+  - name: mdtypst-bin
+    homepage: "https://github.com/phren0logy/mdtypst"
+    description: "Markdown to PDF via Typst + cmarker"
+    license: MIT
+    depends: [typst]
+    git_url: "ssh://aur@aur.archlinux.org/mdtypst-bin.git"
