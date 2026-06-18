@@ -1,0 +1,7 @@
+[package]
+name = "mdtypst"
+version = "0.1.0"
+entrypoint = "mdtypst.typ"
+authors = ["Andrew Nanton"]
+license = "MIT"
+description = "Butterick-styled report template for mdtypst"
