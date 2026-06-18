@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/phren0logy/mdtypst/internal/driver"
+	"github.com/phren0logy/mdtypst/internal/fonts"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 	"github.com/spf13/cobra"
 )
@@ -25,6 +26,17 @@ func newWatchCmd() *cobra.Command {
 		Use:   "watch <doc.md> [out.pdf] [-- typst-flags...]",
 		Short: "Watch a markdown file and auto-compile to PDF on change",
 		Args:  cobra.MinimumNArgs(1),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) < 2 { // driver-only (no out.pdf) → don't pay for a font check
+				return nil
+			}
+			if typstcli.Available() {
+				if w := fonts.Warn(mustFonts()); w != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), w)
+				}
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			pos, passthrough := splitAtDash(args, cmd.ArgsLenAtDash())
 			if len(pos) > 2 {

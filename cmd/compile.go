@@ -6,9 +6,16 @@ import (
 	"strings"
 
 	"github.com/phren0logy/mdtypst/internal/driver"
+	"github.com/phren0logy/mdtypst/internal/fonts"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 	"github.com/spf13/cobra"
 )
+
+// mustFonts calls typstcli.Fonts and returns nil on error (non-fatal).
+func mustFonts() []string {
+	f, _ := typstcli.Fonts()
+	return f
+}
 
 func newCompileCmd() *cobra.Command {
 	var tmpl string
@@ -16,6 +23,17 @@ func newCompileCmd() *cobra.Command {
 		Use:   "compile <doc.md> [out.pdf]",
 		Short: "Generate the driver and optionally compile to PDF",
 		Args:  cobra.RangeArgs(1, 2),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) < 2 { // driver-only (no out.pdf) → don't pay for a font check
+				return nil
+			}
+			if typstcli.Available() {
+				if w := fonts.Warn(mustFonts()); w != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), w)
+				}
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			md := args[0]
 			var out string
