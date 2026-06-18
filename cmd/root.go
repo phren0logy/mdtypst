@@ -2,8 +2,7 @@ package cmd
 
 import "github.com/spf13/cobra"
 
-// NewRoot builds the mdtypst root command. Subcommands are attached by their
-// own files via init-style AddCommand in later tasks.
+// NewRoot builds the mdtypst root command with all subcommands attached.
 func NewRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "mdtypst",
@@ -11,5 +10,6 @@ func NewRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true, // Fang renders errors
 	}
+	root.AddCommand(newCompileCmd(), newWatchCmd())
 	return root
 }

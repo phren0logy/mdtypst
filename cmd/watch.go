@@ -1,0 +1,61 @@
+package cmd
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/phren0logy/mdtypst/internal/driver"
+	"github.com/phren0logy/mdtypst/internal/typstcli"
+	"github.com/spf13/cobra"
+)
+
+// splitAtDash separates positional args from post-"--" passthrough args.
+// dash is cobra's Command.ArgsLenAtDash() (-1 when no "--" was given).
+func splitAtDash(args []string, dash int) (pos, pass []string) {
+	if dash < 0 {
+		return args, nil
+	}
+	return args[:dash], args[dash:]
+}
+
+func newWatchCmd() *cobra.Command {
+	var tmpl string
+	c := &cobra.Command{
+		Use:   "watch <doc.md> [out.pdf] [-- typst-flags...]",
+		Short: "Watch a markdown file and auto-compile to PDF on change",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			pos, passthrough := splitAtDash(args, cmd.ArgsLenAtDash())
+			if len(pos) > 2 {
+				return fmt.Errorf("too many positional arguments (got %d, want 1 or 2)", len(pos))
+			}
+			md := pos[0]
+			var out string
+			if len(pos) == 2 {
+				out = pos[1]
+				if strings.ToLower(filepath.Ext(out)) != ".pdf" {
+					return fmt.Errorf("only .pdf output is supported (got %s)", filepath.Ext(out))
+				}
+			}
+			ref, err := resolveTemplate(tmpl, md)
+			if err != nil {
+				return err
+			}
+			drv, err := driver.Write(md, ref.Import)
+			if err != nil {
+				return err
+			}
+			return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), passthrough)
+		},
+	}
+	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")
+	_ = c.MarkFlagFilename("template", "typ")
+	c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == 0 {
+			return []string{"md"}, cobra.ShellCompDirectiveFilterFileExt
+		}
+		return []string{"pdf"}, cobra.ShellCompDirectiveFilterFileExt
+	}
+	return c
+}
