@@ -41,7 +41,9 @@
 ]
 
 #let _title-column(title, author, date, show-toc, toc-depth) = [
-  #text(font: title-font, size: 24pt, weight: "bold", tracking: 0.05em)[
+  // No explicit weight: the caps font (Concourse 6 Caps) carries its own weight;
+  // forcing "bold" could synthesize faux bold. Lining figures (caps context).
+  #text(font: title-font, size: 24pt, tracking: 0.05em, number-type: "lining")[
     #smallcaps(if title == none { "" } else { title })
   ]
   #v(0.8em)
@@ -75,7 +77,9 @@
     author: _as-author-array(author),
   )
 
-  set text(font: body-font, size: 12pt, lang: "en", kerning: true, ligatures: true)
+  // Oldstyle figures in running text (Butterick); caps contexts override to lining.
+  set text(font: body-font, size: 12pt, lang: "en", kerning: true, ligatures: true,
+    number-type: "old-style")
   set par(justify: false, leading: 0.6em, spacing: 1.0em)
 
   let conf-content = if confidentiality == false { none } else if confidentiality == none { default-confidentiality } else { [#confidentiality] }
@@ -92,21 +96,23 @@
   set heading(numbering: none)
   show heading.where(level: 1): it => block(sticky: true)[
     #v(1em)
-    #text(font: heading-font, size: 12.5pt, weight: "semibold", tracking: caps-tracking, features: ("smcp",), it.body)
+    #text(font: heading-font, size: 12.5pt, weight: "semibold", tracking: caps-tracking, features: ("smcp",), number-type: "lining", it.body)
     #v(0.3em)
   ]
   show heading.where(level: 2): it => block(sticky: true)[
     #v(0.8em)
-    #text(font: heading-font, size: 12pt, weight: "regular", tracking: caps-tracking, features: ("smcp",), it.body)
+    #text(font: heading-font, size: 12pt, weight: "regular", tracking: caps-tracking, features: ("smcp",), number-type: "lining", it.body)
     #v(0.15em)
   ]
   show heading.where(level: 3): it => block(sticky: true)[
     #v(0.5em)
-    #text(font: heading-font, size: 11pt, weight: "regular", it.body)
+    #text(font: heading-font, size: 11pt, weight: "regular", number-type: "lining", it.body)
     #v(0.1em)
   ]
 
   show link: it => text(fill: link-color, it)
+  // Inline code and code blocks use the monospace face (not Typst's default).
+  show raw: set text(font: mono-font)
   show quote: it => pad(left: 1.5em, right: 1.5em, block(
     stroke: (left: 0.5pt + black),
     inset: (left: 1em, rest: 0em),
@@ -132,7 +138,7 @@
   set page(header: if not show-cover { none } else {
     context pad(right: -0.5in)[
       #align(right)[
-        #text(font: heading-font, fill: header-gray, size: 8pt)[
+        #text(font: heading-font, fill: header-gray, size: 8pt, number-type: "lining")[
           #_first-author(author) \
           #if date != none [#date \ ]
           Page #counter(page).display() of #counter(page).final().first()

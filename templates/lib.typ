@@ -16,7 +16,10 @@
 // ---- Fonts (primary first, then fallbacks) ----
 #let body-font = ("Equity OT A", "Equity A", "Georgia", "Times New Roman")
 #let heading-font = ("Concourse OT 3", "Concourse 3", "Arial")
-#let title-font = ("Concourse OT 6", "Concourse 6", "Arial")
+// Caps font first so the cover title gets REAL small caps (Concourse OT 6 has
+// no smcp). smallcaps()/smcp is still applied so the OT-weight fallbacks also
+// render as small caps.
+#let title-font = ("Concourse 6 Caps", "Concourse OT 4", "Concourse 4", "Arial")
 #let mono-font = ("Triplicate OT B", "Triplicate B", "Courier New")
 
 // ---- Default confidentiality footer text (generic) ----

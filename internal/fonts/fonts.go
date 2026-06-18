@@ -23,7 +23,7 @@ type Role struct {
 var Roles = []Role{
 	{"Body", []string{"Equity OT A", "Equity A"}},
 	{"Headings", []string{"Concourse OT 3", "Concourse 3"}},
-	{"Cover title", []string{"Concourse OT 6", "Concourse 6"}},
+	{"Cover title", []string{"Concourse 6 Caps", "Concourse OT 4", "Concourse 4"}},
 	{"Monospace", []string{"Triplicate OT B", "Triplicate B"}},
 }
 
