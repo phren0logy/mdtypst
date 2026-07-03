@@ -111,8 +111,13 @@ For the default bundled template (`@local/mdtypst`), package notation means Typs
 `main.go` calls `pkgcache.Ensure()` before any subcommand runs. This installs the files from `templates/` (embedded via `go:embed`) only when the package is missing (i.e., `typst.toml` does not yet exist in the target directory). It is a no-op when already installed, so user edits to installed files are not clobbered. The target directory is:
 
 ```
+# Linux ($XDG_DATA_HOME if set, else ~/.local/share):
 ~/.local/share/typst/packages/local/mdtypst/<templateref.Version>/
+# macOS (Typst ignores XDG paths on macOS):
+~/Library/Application Support/typst/packages/local/mdtypst/<templateref.Version>/
 ```
+
+If `TYPST_PACKAGE_PATH` is set, it overrides the default on every platform (`$TYPST_PACKAGE_PATH/local/mdtypst/<version>/`), matching the typst CLI's own handling of that variable; tests use it to isolate the package directory.
 
 The installed files are: `typst.toml`, `mdtypst.typ`, `template.typ`, `lib.typ`.
 
@@ -278,7 +283,7 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 - If offline, pre-fetch: run `mdtypst compile` on any document once with internet access
 
 **Template not found:**
-- Check package installation: `ls ~/.local/share/typst/packages/local/mdtypst/`
+- Check package installation: `ls ~/.local/share/typst/packages/local/mdtypst/` (Linux) or `ls ~/Library/Application\ Support/typst/packages/local/mdtypst/` (macOS)
 - Verify path is relative to markdown file, not CWD
 - For custom packages, ensure the version directory exists
 

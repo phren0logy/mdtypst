@@ -14,7 +14,9 @@ func TestCompileExampleProducesPDF(t *testing.T) {
 		t.Skip("typst not installed")
 	}
 	// Isolate the typst local package dir so Ensure + @local import resolve here.
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	// TYPST_PACKAGE_PATH (not XDG_DATA_HOME) is used because the typst CLI
+	// honors it on every platform, including macOS where XDG paths are ignored.
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
 	}
@@ -40,8 +42,7 @@ func TestCompileCustomTemplateProducesPDF(t *testing.T) {
 		t.Skip("typst not installed")
 	}
 	// Isolate the typst local package dir so Ensure + @local import resolve here.
-	xdg := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", xdg)
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
 	}

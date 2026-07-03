@@ -12,11 +12,11 @@ import (
 
 func TestEnsureInstallsPackage(t *testing.T) {
 	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("TYPST_PACKAGE_PATH", data)
 	if err := Ensure(); err != nil {
 		t.Fatal(err)
 	}
-	base := filepath.Join(data, "typst", "packages", "local", "mdtypst", templateref.Version)
+	base := filepath.Join(data, "local", "mdtypst", templateref.Version)
 	for _, f := range []string{"typst.toml", "mdtypst.typ", "template.typ", "lib.typ"} {
 		if _, err := os.Stat(filepath.Join(base, f)); err != nil {
 			t.Errorf("missing installed file %s: %v", f, err)
@@ -25,7 +25,7 @@ func TestEnsureInstallsPackage(t *testing.T) {
 }
 
 func TestEnsureIsIdempotent(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if err := Ensure(); err != nil { t.Fatal(err) }
 	if err := Ensure(); err != nil { t.Fatalf("second Ensure: %v", err) }
 }

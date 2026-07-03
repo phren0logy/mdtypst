@@ -58,7 +58,7 @@ sudo pacman -S typst
 
 ## First run
 
-On first use, mdtypst installs its bundled template package into Typst's local package directory (`~/.local/share/typst/packages/local/mdtypst/<version>/`). This is a no-op when the package is already present — it installs only when missing (e.g., first run or after a version upgrade).
+On first use, mdtypst installs its bundled template package into Typst's local package directory — `~/.local/share/typst/packages/local/mdtypst/<version>/` on Linux (or `$XDG_DATA_HOME` if set), `~/Library/Application Support/typst/packages/local/mdtypst/<version>/` on macOS, or `$TYPST_PACKAGE_PATH/local/mdtypst/<version>/` if that variable is set. This is a no-op when the package is already present — it installs only when missing (e.g., first run or after a version upgrade).
 
 The driver Typst files import `@preview/cmarker:0.1.8`. Typst fetches this package from Typst Universe automatically on first compile (internet required). Subsequent runs work offline once the package is cached.
 

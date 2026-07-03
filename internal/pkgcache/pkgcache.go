@@ -4,18 +4,37 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/phren0logy/mdtypst/internal/templateref"
 	"github.com/phren0logy/mdtypst/templates"
 )
 
 func dir() string {
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "share")
+	// TYPST_PACKAGE_PATH, when set, replaces Typst's default local-package
+	// root on every platform ({path}/{namespace}/{name}/{version}); honoring
+	// it keeps mdtypst and typst pointed at the same directory, and gives
+	// tests an override that the typst subprocess also respects.
+	if pp := os.Getenv("TYPST_PACKAGE_PATH"); pp != "" {
+		return filepath.Join(pp, "local", "mdtypst", templateref.Version)
 	}
-	return filepath.Join(base, "typst", "packages", "local", "mdtypst", templateref.Version)
+	return filepath.Join(dataDir(), "typst", "packages", "local", "mdtypst", templateref.Version)
+}
+
+// dataDir returns the platform data directory in which the Typst CLI looks
+// for local packages (it uses Rust's dirs::data_dir): on macOS that is
+// ~/Library/Application Support — not the XDG path, which Typst ignores on
+// macOS — and on Linux it is $XDG_DATA_HOME (default ~/.local/share).
+func dataDir() string {
+	if runtime.GOOS == "darwin" {
+		home, _ := os.UserHomeDir()
+		return filepath.Join(home, "Library", "Application Support")
+	}
+	if base := os.Getenv("XDG_DATA_HOME"); base != "" {
+		return base
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share")
 }
 
 // Ensure installs the embedded template package into the Typst local package

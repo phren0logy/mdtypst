@@ -6,3 +6,6 @@
 
 # Local config
 config.toml
+
+# Custom templates
+/letters
