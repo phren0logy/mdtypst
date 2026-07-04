@@ -1,17 +1,19 @@
 package driver
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestRenderContainsImportsAndInputRead(t *testing.T) {
-	got := Render("@local/mdtypst:0.1.0")
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
 	for _, want := range []string{
 		`#import "@preview/cmarker:0.1.8"`,
 		`#import "@local/mdtypst:0.1.0": template as doc`,
 		`#import "@local/mdtypst:0.1.0": signature-block, appendix`,
-		`read(sys.inputs.at("mdfile"))`,
+		`read(sys.inputs.at("mdfile", default: "doc.md"))`,
 		`#show: doc.with(..meta)`,
 		`bibliography(meta.at("bibliography")`,
 	} {
@@ -24,7 +26,7 @@ func TestRenderContainsImportsAndInputRead(t *testing.T) {
 func TestRenderCustomTemplateImportsHelpersFromBundled(t *testing.T) {
 	// When a custom (non-bundled) template is used, template comes from the custom
 	// path but helpers (signature-block, appendix) must come from the bundled package.
-	got := Render("my-template.typ")
+	got := Render("my-template.typ", "doc.md")
 	if !strings.Contains(got, `#import "my-template.typ": template as doc`) {
 		t.Errorf("driver should import custom template as doc, got:\n%s", got)
 	}
@@ -40,15 +42,47 @@ func TestRenderCustomTemplateImportsHelpersFromBundled(t *testing.T) {
 func TestRenderNormalizesNoneMeta(t *testing.T) {
 	// A doc with no frontmatter makes cmarker return meta == none; the driver
 	// must coerce it to an empty dict so `in`/spread don't error.
-	if !strings.Contains(Render("@local/mdtypst:0.1.0"), "if meta == none") {
+	if !strings.Contains(Render("@local/mdtypst:0.1.0", "doc.md"), "if meta == none") {
 		t.Fatal("driver must normalize a none meta to an empty dict")
 	}
 }
 
-func TestRenderHasNoUserStringInterpolation(t *testing.T) {
-	// The basename must not appear literally; it comes via sys.inputs.
-	if strings.Contains(Render("@local/mdtypst:0.1.0"), "doc.md") {
-		t.Fatal("driver text should not embed a markdown filename")
+func TestRenderBasenameOnlyInInputDefault(t *testing.T) {
+	// The basename is embedded solely as the sys.inputs default (so the driver
+	// compiles standalone, e.g. under tinymist preview). An explicit
+	// --input mdfile=... from the CLI still overrides it. It must not leak
+	// anywhere else in the driver text.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	if strings.Count(got, "doc.md") != 1 {
+		t.Fatalf("basename should appear exactly once (as the input default):\n%s", got)
+	}
+}
+
+func TestRenderEscapesMdFileForTypstString(t *testing.T) {
+	// Quotes and backslashes in the filename must be escaped so the generated
+	// Typst string literal stays valid.
+	got := Render("@local/mdtypst:0.1.0", `we"ird\name.md`)
+	if !strings.Contains(got, `default: "we\"ird\\name.md"`) {
+		t.Fatalf("mdfile not escaped for Typst string literal:\n%s", got)
+	}
+}
+
+func TestWriteEmbedsBasenameDefault(t *testing.T) {
+	dir := t.TempDir()
+	md := filepath.Join(dir, "report.md")
+	if err := os.WriteFile(md, []byte("# x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Write(md, "@local/mdtypst:0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `sys.inputs.at("mdfile", default: "report.md")`) {
+		t.Errorf("written driver missing basename default:\n%s", b)
 	}
 }
 

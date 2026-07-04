@@ -28,6 +28,13 @@ mdtypst watch document.md output.pdf           # Generate driver, run typst watc
 mdtypst watch document.md output.pdf -- --open # Pass flags through to typst
 ```
 
+### Preview
+```bash
+mdtypst preview document.md            # Generate driver, run tinymist preview (browser)
+mdtypst preview document.md -- --open  # Pass flags through to tinymist
+```
+Requires `tinymist` in PATH. Re-renders on every save of the `.md`.
+
 ### Init and Check
 ```bash
 mdtypst init report.md    # Scaffold a starter document (interactive on TTY)
@@ -50,6 +57,7 @@ cmd/
   root.go                     # NewRoot() — builds Cobra command tree
   compile.go                  # compile subcommand
   watch.go                    # watch subcommand
+  preview.go                  # preview subcommand (tinymist live browser preview)
   init.go                     # init subcommand (Huh interactive form on TTY)
   check.go                    # check subcommand (font preflight table)
   resolve.go                  # resolveTemplate() — priority: flag > frontmatter > config > default
@@ -59,7 +67,7 @@ internal/
   templateref/   templateref.go  # Ref{Import, Root}, Resolve(), Version constant
   driver/        driver.go    # Render(), Path(), Write() — generate the .typ driver
   pkgcache/      pkgcache.go  # Ensure() — install embedded template into Typst local packages
-  typstcli/      typstcli.go  # CompileArgs/WatchArgs/Compile/Watch/Fonts/Available
+  typstcli/      typstcli.go  # CompileArgs/WatchArgs/PreviewArgs/Compile/Watch/Preview/Fonts/Available/TinymistAvailable
   fonts/         fonts.go     # Required/Missing/Table/Warn — font preflight
   scaffold/      scaffold.go  # Data/Default/Markdown/Write — mdtypst init scaffold
   ui/            ui.go        # OK/Err/Info/Check/Cross/HuhTheme/FangColorScheme — shared styles
@@ -72,10 +80,11 @@ templates/                    # Embedded template package (go:embed)
 
 ### Driver / sys.inputs Model
 
-`driver.Write(mdPath, importPath)` generates `.<stem>.mdtypst.typ` beside the `.md`. The driver reads the Markdown file via `sys.inputs.at("mdfile")`, where `mdfile` is passed on the typst command line as `--input mdfile=<basename>`. This means:
+`driver.Write(mdPath, importPath)` generates `.<stem>.mdtypst.typ` beside the `.md`. The driver reads the Markdown file via `sys.inputs.at("mdfile", default: "<basename>")`, where `mdfile` is passed on the typst command line as `--input mdfile=<basename>`. This means:
 
-1. Typst's dependency tracker sees the `read(sys.inputs.at("mdfile"))` call and recompiles automatically when the `.md` changes during `typst watch`.
+1. Typst's dependency tracker sees the `read(...)` call and recompiles automatically when the `.md` changes during `typst watch`.
 2. The `.md` basename is all that is needed because the driver always sits beside the `.md`.
+3. The embedded `default:` (the basename, escaped for a Typst string literal) makes the driver self-contained: it also compiles without any `--input` flag — plain `typst compile`, `tinymist preview`, and editor-integrated tinymist previews all work on it directly. An explicit `--input mdfile=...` overrides the default.
 
 The typst invocations use:
 ```bash
@@ -84,6 +93,9 @@ typst compile --root <md-dir> --input mdfile=<stem>.md --diagnostic-format short
 
 # Watch:
 typst watch --root <md-dir> --input mdfile=<stem>.md .<stem>.mdtypst.typ [output.pdf] [passthrough...]
+
+# Preview (tinymist, not typst):
+tinymist preview --root <md-dir> --input mdfile=<stem>.md .<stem>.mdtypst.typ [passthrough...]
 ```
 
 ### --root and Asset Paths
@@ -203,6 +215,7 @@ mdtypst/
 
 **Runtime (must be in PATH):**
 - `typst` (targets 0.15, tested on 0.14+) — compilation and watch
+- `tinymist` (optional) — required only for `mdtypst preview`
 
 **Auto-fetched by typst on first compile:**
 - `@preview/cmarker:0.1.8` — CommonMark Markdown parser for Typst (requires internet on first use)
@@ -249,7 +262,7 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 ### When Modifying the CLI
 
 1. Template resolution order matters — maintain priority: CLI > metadata > config > default
-2. Subcommands (`compile`, `watch`, `init`, `check`) are registered in `cmd/root.go`
+2. Subcommands (`compile`, `watch`, `preview`, `init`, `check`) are registered in `cmd/root.go`
 3. Package notation `@namespace/package:version/file` is handled by `templateref.Resolve` — do not parse it in `cmd/`
 4. Always expand `~` to `$HOME` for paths (handled in `templateref` via `expandTilde`)
 5. Make relative paths relative to markdown file directory, not CWD (done in `cmd/resolve.go`)
@@ -268,6 +281,8 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 - [ ] `compile` without output (generates driver only)
 - [ ] `compile` with output (generates driver and PDF)
 - [ ] `watch` (generates driver, runs `typst watch`)
+- [ ] `preview` (generates driver, runs `tinymist preview`; clear error when tinymist is missing)
+- [ ] Driver compiles standalone without `--input` (basename `default:` in `sys.inputs.at`)
 - [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`)
 - [ ] `check` (font preflight table, exit 0 = all present, exit 1 = missing)
 - [ ] Pass-through flags to typst (`-- --open`)
@@ -332,7 +347,7 @@ mdtypst check
 #import "@local/mdtypst:<version>": signature-block, appendix
 
 #let (meta, body) = cmarker.render-with-metadata(
-  read(sys.inputs.at("mdfile")),
+  read(sys.inputs.at("mdfile", default: "<stem>.md")),
   metadata-block: "frontmatter-yaml",
   scope: (image: (src, ..args) => image(src, ..args)),
 )

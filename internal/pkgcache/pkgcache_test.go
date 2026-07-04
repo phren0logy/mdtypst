@@ -38,7 +38,7 @@ func TestVersionDrift(t *testing.T) {
 	}
 	// The driver's import string must carry the same version (spec drift req).
 	imp := "@local/mdtypst:" + templateref.Version
-	if !strings.Contains(driver.Render(imp), imp) {
+	if !strings.Contains(driver.Render(imp, "doc.md"), imp) {
 		t.Errorf("driver import string does not match version %s", templateref.Version)
 	}
 }

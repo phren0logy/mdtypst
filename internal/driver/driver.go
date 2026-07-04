@@ -16,7 +16,7 @@ var tmpl = template.Must(template.New("driver").Parse(
 #import "@local/mdtypst:{{.HelperVersion}}": signature-block, appendix
 
 #let (meta, body) = cmarker.render-with-metadata(
-  read(sys.inputs.at("mdfile")),
+  read(sys.inputs.at("mdfile", default: "{{.MdFile}}")),
   metadata-block: "frontmatter-yaml",
   scope: (image: (src, ..args) => image(src, ..args)),
 )
@@ -47,14 +47,24 @@ var tmpl = template.Must(template.New("driver").Parse(
 type driverData struct {
 	Import        string
 	HelperVersion string
+	MdFile        string
 }
 
-// Render returns the driver source for a given template import path.
-func Render(importPath string) string {
+// escapeTypstString escapes a value for embedding in a Typst string literal.
+func escapeTypstString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, `"`, `\"`)
+}
+
+// Render returns the driver source for a given template import path. mdfile is
+// the markdown basename, embedded as the sys.inputs default so the driver also
+// compiles standalone (plain typst compile, tinymist preview) without --input.
+func Render(importPath, mdfile string) string {
 	var sb strings.Builder
 	_ = tmpl.Execute(&sb, driverData{
 		Import:        importPath,
 		HelperVersion: templateref.Version,
+		MdFile:        escapeTypstString(mdfile),
 	})
 	return sb.String()
 }
@@ -69,7 +79,7 @@ func Path(mdPath string) string {
 // Write renders and writes the driver, returning its path.
 func Write(mdPath, importPath string) (string, error) {
 	p := Path(mdPath)
-	if err := os.WriteFile(p, []byte(Render(importPath)), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(Render(importPath, filepath.Base(mdPath))), 0o644); err != nil {
 		return "", err
 	}
 	return p, nil

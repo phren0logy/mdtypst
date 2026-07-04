@@ -19,6 +19,9 @@ mdtypst compile report.md report.pdf
 
 # Or watch and auto-recompile on save
 mdtypst watch report.md report.pdf
+
+# Or live-preview in the browser (requires tinymist)
+mdtypst preview report.md
 ```
 
 ## Installation
@@ -67,6 +70,7 @@ The driver Typst files import `@preview/cmarker:0.1.8`. Typst fetches this packa
 ```
 mdtypst compile <input.md> [output.pdf] [-t template] [-- typst-args]
 mdtypst watch   <input.md> [output.pdf] [-t template] [-- typst-args]
+mdtypst preview <input.md> [-t template] [-- tinymist-args]
 mdtypst init    [output.md]
 mdtypst check
 ```
@@ -75,12 +79,15 @@ mdtypst check
 |---------|-------------|
 | `compile` | Generate a driver `.typ` and, if an output path is given, compile it to PDF |
 | `watch` | Generate a driver and run `typst watch` (edit the `.md`; PDF updates automatically) |
+| `preview` | Generate a driver and run `tinymist preview` — a live browser preview that re-renders on every save of the `.md` |
 | `init` | Scaffold a starter document (interactive on a TTY, non-interactive otherwise) |
 | `check` | Report whether the preferred fonts are installed |
 
-**Options (compile and watch):**
+**Options (compile, watch, and preview):**
 - `-t, --template FILE` — custom template (path or `@namespace/package:version`)
-- `-- <args>` — pass remaining arguments to typst (e.g., `-- --open` to open the PDF)
+- `-- <args>` — pass remaining arguments to typst (e.g., `-- --open` to open the PDF), or to tinymist for `preview` (e.g., `-- --open` to open the browser)
+
+`preview` requires [tinymist](https://github.com/Myriad-Dreamin/tinymist) on your `PATH` (`brew install tinymist` / `pacman -S tinymist`). The generated driver also works directly with editor-integrated tinymist previews (e.g., Zed's background preview or the VS Code Tinymist extension): open the `.<stem>.mdtypst.typ` driver file to target it — the markdown basename is baked in as a `sys.inputs` default, so no `--input` configuration is needed.
 
 **Note on `--root`:** Assets referenced in your document (images, bibliography files, etc.) must live at or below the directory containing the `.md` file. mdtypst sets `--root` to the document directory automatically. You cannot reference files above the document root.
 

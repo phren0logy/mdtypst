@@ -10,6 +10,6 @@ func NewRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true, // Fang renders errors
 	}
-	root.AddCommand(newCompileCmd(), newWatchCmd(), newCheckCmd(), newInitCmd())
+	root.AddCommand(newCompileCmd(), newWatchCmd(), newPreviewCmd(), newCheckCmd(), newInitCmd())
 	return root
 }

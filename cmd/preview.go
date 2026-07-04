@@ -1,0 +1,67 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/phren0logy/mdtypst/internal/driver"
+	"github.com/phren0logy/mdtypst/internal/fonts"
+	"github.com/phren0logy/mdtypst/internal/typstcli"
+	"github.com/spf13/cobra"
+)
+
+func newPreviewCmd() *cobra.Command {
+	var tmpl string
+	c := &cobra.Command{
+		Use:   "preview <doc.md> [-- tinymist-flags...]",
+		Short: "Live browser preview via tinymist (edit the .md, save, watch it re-render)",
+		Long: `Generate the driver and run "tinymist preview" on it. The preview opens in
+a browser and re-renders on every save of the markdown file.
+
+Requires tinymist (https://github.com/Myriad-Dreamin/tinymist) in PATH.
+Flags after -- are passed to tinymist, e.g.:
+
+  mdtypst preview doc.md -- --open`,
+		Args: cobra.MinimumNArgs(1),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if typstcli.Available() {
+				if w := fonts.Warn(mustFonts()); w != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), w)
+				}
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			pos, passthrough := splitAtDash(args, cmd.ArgsLenAtDash())
+			if len(pos) > 1 {
+				return fmt.Errorf("too many positional arguments (got %d, want 1)", len(pos))
+			}
+			md := pos[0]
+			if _, err := os.Stat(md); err != nil {
+				return fmt.Errorf("input file not found: %s", md)
+			}
+			if !typstcli.TinymistAvailable() {
+				return fmt.Errorf("tinymist not found in PATH — install it to use preview (https://github.com/Myriad-Dreamin/tinymist)")
+			}
+			ref, err := resolveTemplate(tmpl, md)
+			if err != nil {
+				return err
+			}
+			drv, err := driver.Write(md, ref.Import)
+			if err != nil {
+				return err
+			}
+			return typstcli.Preview(ref.Root, drv, filepath.Base(md), passthrough)
+		},
+	}
+	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")
+	_ = c.MarkFlagFilename("template", "typ")
+	c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == 0 {
+			return []string{"md"}, cobra.ShellCompDirectiveFilterFileExt
+		}
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	return c
+}
