@@ -2,15 +2,35 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
 	"charm.land/huh/v2"
 	cterm "github.com/charmbracelet/x/term"
+	"github.com/phren0logy/mdtypst/internal/driver"
 	"github.com/phren0logy/mdtypst/internal/scaffold"
 	"github.com/phren0logy/mdtypst/internal/ui"
 	"github.com/spf13/cobra"
 )
+
+// scaffoldWithDriver writes the scaffold and its driver, so editor-integrated
+// previews (tinymist) work on a fresh document without a compile/preview run.
+func scaffoldWithDriver(cmd *cobra.Command, path string, d scaffold.Data) error {
+	if err := scaffold.Write(path, d); err != nil {
+		return err
+	}
+	ref, err := resolveTemplate("", path)
+	if err != nil {
+		return err
+	}
+	drv, err := driver.Write(path, ref.Import)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), "Generated driver:", drv)
+	return nil
+}
 
 func newInitCmd() *cobra.Command {
 	var noInput bool
@@ -25,7 +45,7 @@ func newInitCmd() *cobra.Command {
 			}
 			interactive := !noInput && cterm.IsTerminal(uintptr(os.Stdout.Fd())) && cterm.IsTerminal(uintptr(os.Stdin.Fd()))
 			if !interactive {
-				return scaffold.Write(path, scaffold.Default())
+				return scaffoldWithDriver(cmd, path, scaffold.Default())
 			}
 			// Start text fields EMPTY (defaults shown as placeholders) so typed
 			// input replaces rather than appends to a pre-filled default. Confirm
@@ -58,7 +78,7 @@ func newInitCmd() *cobra.Command {
 			if strings.TrimSpace(d.Date) == "" {
 				d.Date = def.Date
 			}
-			return scaffold.Write(path, d)
+			return scaffoldWithDriver(cmd, path, d)
 		},
 	}
 	c.Flags().BoolVar(&noInput, "no-input", false, "skip the interactive form; write defaults")

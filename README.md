@@ -90,7 +90,7 @@ mdtypst check
 | `compile` | Generate a driver `.typ` and, if an output path is given, compile it to PDF |
 | `watch` | Generate a driver and run `typst watch` (edit the `.md`; PDF updates automatically) |
 | `preview` | Generate a driver and run `tinymist preview` — a live browser preview that re-renders on every save of the `.md` |
-| `init` | Scaffold a starter document (interactive on a TTY, non-interactive otherwise) |
+| `init` | Scaffold a starter document and generate its driver (interactive on a TTY, non-interactive otherwise) |
 | `check` | Report whether the preferred fonts are installed |
 
 **Options (compile, watch, and preview):**
@@ -133,12 +133,38 @@ Install the **Typst** extension (which runs tinymist as its language server) and
 
 Workflow:
 
-1. Run `mdtypst compile report.md` once to generate the driver.
+1. Make sure the driver exists: `mdtypst init` writes it alongside new documents; for a pre-existing `.md`, run `mdtypst compile report.md` once.
 2. Open `.report.mdtypst.typ` in Zed so the preview targets it (the driver is dot-hidden — open it by name).
 3. Open `http://127.0.0.1:23635` in your browser and tile it beside Zed.
 4. Edit the `.md`; every save re-renders the preview. Zed autosave (`"autosave": "on_focus_change"`) makes this feel live.
 
-Alternatively, skip the extension config and run `mdtypst preview report.md -- --open` in Zed's terminal (or as a Zed task).
+**Alternative: a Zed task (no extension config needed).** Add to `~/.config/zed/tasks.json` (global) or `.zed/tasks.json` (per-project):
+
+```json
+[
+  {
+    "label": "mdtypst preview",
+    "command": "mdtypst preview \"$ZED_FILE\" -- --open",
+    "reveal": "never",
+    "allow_concurrent_runs": false
+  }
+]
+```
+
+With the `.md` focused, run it via `task: spawn` from the command palette — it generates the driver and opens the browser preview in one step, for any document. To bind it to a key, add to `keymap.json`:
+
+```json
+[
+  {
+    "context": "Editor",
+    "bindings": {
+      "ctrl-shift-r": ["task::Spawn", { "task_name": "mdtypst preview" }]
+    }
+  }
+]
+```
+
+The same pattern works for the PDF flow with `mdtypst watch \"$ZED_FILE\" \"$ZED_DIRNAME/$ZED_STEM.pdf\"`.
 
 #### VS Code
 

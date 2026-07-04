@@ -37,7 +37,7 @@ Requires `tinymist` in PATH. Re-renders on every save of the `.md`.
 
 ### Init and Check
 ```bash
-mdtypst init report.md    # Scaffold a starter document (interactive on TTY)
+mdtypst init report.md    # Scaffold a starter document + its driver (interactive on TTY)
 mdtypst check             # Report whether template fonts are installed
 ```
 
@@ -283,7 +283,7 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 - [ ] `watch` (generates driver, runs `typst watch`)
 - [ ] `preview` (generates driver, runs `tinymist preview`; clear error when tinymist is missing)
 - [ ] Driver compiles standalone without `--input` (basename `default:` in `sys.inputs.at`)
-- [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`)
+- [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`); writes the driver beside the scaffold
 - [ ] `check` (font preflight table, exit 0 = all present, exit 1 = missing)
 - [ ] Pass-through flags to typst (`-- --open`)
 - [ ] Non-.pdf output rejected with clear error
