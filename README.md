@@ -59,6 +59,16 @@ sudo pacman -S typst
 # Other: see https://github.com/typst/typst/releases
 ```
 
+Optionally, install [tinymist](https://github.com/Myriad-Dreamin/tinymist) for `mdtypst preview` (live browser preview):
+
+```bash
+# macOS
+brew install tinymist
+
+# Arch Linux
+sudo pacman -S tinymist
+```
+
 ## First run
 
 On first use, mdtypst installs its bundled template package into Typst's local package directory — `~/.local/share/typst/packages/local/mdtypst/<version>/` on Linux (or `$XDG_DATA_HOME` if set), `~/Library/Application Support/typst/packages/local/mdtypst/<version>/` on macOS, or `$TYPST_PACKAGE_PATH/local/mdtypst/<version>/` if that variable is set. This is a no-op when the package is already present — it installs only when missing (e.g., first run or after a version upgrade).
@@ -87,11 +97,54 @@ mdtypst check
 - `-t, --template FILE` — custom template (path or `@namespace/package:version`)
 - `-- <args>` — pass remaining arguments to typst (e.g., `-- --open` to open the PDF), or to tinymist for `preview` (e.g., `-- --open` to open the browser)
 
-`preview` requires [tinymist](https://github.com/Myriad-Dreamin/tinymist) on your `PATH` (`brew install tinymist` / `pacman -S tinymist`). The generated driver also works directly with editor-integrated tinymist previews (e.g., Zed's background preview or the VS Code Tinymist extension): open the `.<stem>.mdtypst.typ` driver file to target it — the markdown basename is baked in as a `sys.inputs` default, so no `--input` configuration is needed.
+`preview` requires [tinymist](https://github.com/Myriad-Dreamin/tinymist) on your `PATH` (`brew install tinymist` / `pacman -S tinymist`).
 
 **Note on `--root`:** Assets referenced in your document (images, bibliography files, etc.) must live at or below the directory containing the `.md` file. mdtypst sets `--root` to the document directory automatically. You cannot reference files above the document root.
 
 Only `.pdf` output is supported. HTML output is out of scope.
+
+## Live preview and editor integration
+
+There are two ways to see changes as you write.
+
+### Watch → PDF viewer
+
+`mdtypst watch report.md report.pdf` recompiles the PDF on every save. Open the PDF in a viewer that reloads on change (zathura, Evince, Okular, Preview.app, sioyek) and tile it next to your editor. `-- --open` opens your default viewer once at startup.
+
+### Browser preview via tinymist
+
+`mdtypst preview report.md -- --open` runs [tinymist](https://github.com/Myriad-Dreamin/tinymist)'s incremental preview: a browser page that re-renders on every save — faster feedback than a full PDF compile, no PDF file needed.
+
+This works because the generated driver is self-contained: the markdown basename is baked in as a `sys.inputs` default, so any tool that can compile a `.typ` file (plain `typst compile`, `tinymist preview`, editor-integrated previews) can compile the driver with no `--input` configuration. An explicit `--input mdfile=...` still overrides it.
+
+#### Zed
+
+Install the **Typst** extension (which runs tinymist as its language server) and enable tinymist's background preview in `settings.json`:
+
+```jsonc
+"lsp": {
+  "tinymist": {
+    "initialization_options": {
+      "preview": { "background": { "enabled": true } }
+    }
+  }
+}
+```
+
+Workflow:
+
+1. Run `mdtypst compile report.md` once to generate the driver.
+2. Open `.report.mdtypst.typ` in Zed so the preview targets it (the driver is dot-hidden — open it by name).
+3. Open `http://127.0.0.1:23635` in your browser and tile it beside Zed.
+4. Edit the `.md`; every save re-renders the preview. Zed autosave (`"autosave": "on_focus_change"`) makes this feel live.
+
+Alternatively, skip the extension config and run `mdtypst preview report.md -- --open` in Zed's terminal (or as a Zed task).
+
+#### VS Code
+
+The [Tinymist Typst extension](https://marketplace.visualstudio.com/items?itemName=myriad-dreamin.tinymist) previews `.typ` files in an editor panel. Open the `.<stem>.mdtypst.typ` driver and run **Typst Preview** — edits to the `.md` are picked up on save via the driver's `read()` dependency.
+
+**Caveat (all editors):** click-to-jump between preview and source maps to the *driver*, not your Markdown — cmarker renders the Markdown at compile time, so there are no Markdown source positions to jump to.
 
 ## Frontmatter
 

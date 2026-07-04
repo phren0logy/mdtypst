@@ -307,6 +307,11 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 - Install Equity OT A, Concourse OT 3, Triplicate OT B (Matthew Butterick's fonts) for full fidelity
 - Documents compile fine with fallbacks (Georgia / Arial / Courier New)
 
+**Preview not working:**
+- `mdtypst preview` requires `tinymist` in PATH (`brew install tinymist` / `pacman -S tinymist`)
+- For editor-integrated previews (Zed background preview, VS Code Tinymist), open the `.<stem>.mdtypst.typ` driver file to target it — the driver compiles without `--input` because the markdown basename is embedded as the `sys.inputs` default
+- Preview re-renders on save of the `.md`; click-to-jump maps to the driver, not the Markdown (cmarker renders at compile time)
+
 **Watch mode not updating:**
 - Verify `typst` is installed and in PATH
 - The `.md` must be in the same directory as the driver (always true — mdtypst places them together)
