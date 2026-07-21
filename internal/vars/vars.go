@@ -109,6 +109,20 @@ var placeholderRE = regexp.MustCompile(`\{\{([A-Za-z0-9_-]+)\}\}`)
 // Unresolved reports placeholders used in the document but not declared, and
 // names declared but never used. Both lists are sorted and de-duplicated. The
 // reserved Today variable is never reported as undeclared.
+//
+// "Used" for the unused-half of this check is deliberately broader than a
+// {{name}} placeholder: a document may consume a declared variable another
+// way entirely, e.g. reading sys.inputs directly inside a raw-typst block:
+//
+//	<!--raw-typst
+//	#fld("attorney", 2.75in)
+//	-->
+//
+// so a variable also counts as used when its bare name appears anywhere in
+// the document BODY (see bareNameRE for the word-boundary rule, and the
+// bodyOnly comment for why the frontmatter block itself is excluded from
+// this scan). This does not change the undeclared half, which still keys
+// off actual {{name}} placeholders only.
 func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err error) {
 	// Read the whole raw file, not just the body: placeholders inside
 	// frontmatter scalar values (e.g. title: "Letter — {{case}}") are also
@@ -117,12 +131,17 @@ func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err er
 	if err != nil {
 		return nil, nil, err
 	}
+	text := string(b)
+	body, err := bodyOnly(mdPath, text)
+	if err != nil {
+		return nil, nil, err
+	}
 	declared := make(map[string]bool, len(decls))
 	for _, v := range decls {
 		declared[v.Name] = true
 	}
 	used := map[string]bool{}
-	for _, m := range placeholderRE.FindAllStringSubmatch(string(b), -1) {
+	for _, m := range placeholderRE.FindAllStringSubmatch(text, -1) {
 		used[m[1]] = true
 	}
 	for n := range used {
@@ -131,13 +150,50 @@ func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err er
 		}
 	}
 	for n := range declared {
-		if !used[n] {
-			unused = append(unused, n)
+		if used[n] || bareNameRE(n).MatchString(body) {
+			continue
 		}
+		unused = append(unused, n)
 	}
 	sort.Strings(undeclared)
 	sort.Strings(unused)
 	return undeclared, unused, nil
+}
+
+// bareNameRE matches name as a whole word: bounded by \b on both sides, so a
+// declared variable named "rate" is not spuriously "used" merely because the
+// word "corporate" appears somewhere in the document — the substring "rate"
+// there has a word character ("o") immediately before it, so no boundary
+// exists and the match fails. This is a simple heuristic, not a Typst
+// parser: it can still be fooled (e.g. by a name that also happens to be an
+// unrelated whole word elsewhere), but that trade-off favors fewer false
+// "declared but never used" warnings over perfect precision.
+func bareNameRE(name string) *regexp.Regexp {
+	return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+}
+
+// bodyOnly returns text with the frontmatter block (if any) removed, so the
+// bare-name scan in Unresolved never matches a variable's own "- name: foo"
+// (or "name: foo") declaration line inside vars:. Without this exclusion,
+// every declared variable's name is trivially present in its own
+// declaration, and the "declared but never used" check would never fire.
+// Genuine frontmatter placeholder usage (e.g. title: "{{foo}}") is already
+// handled separately above via placeholderRE against the full text, so
+// restricting this particular scan to the body loses no real coverage.
+func bodyOnly(mdPath, text string) (string, error) {
+	block, err := frontmatter.Block(mdPath)
+	if err != nil {
+		return "", err
+	}
+	if block == "" {
+		return text, nil
+	}
+	if idx := strings.Index(text, block); idx >= 0 {
+		return text[idx+len(block):], nil
+	}
+	// Should not happen (block came from the same file), but fail open
+	// rather than silently under-scanning.
+	return text, nil
 }
 
 // singleQuotedScalarRE matches a single-quoted YAML scalar — an opening `'`,

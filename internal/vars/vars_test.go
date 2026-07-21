@@ -520,6 +520,67 @@ Re: {{case}}
 	}
 }
 
+// TestUnresolvedBareNameUsedInRawTypstBlock pins that a declared variable
+// consumed directly (e.g. via sys.inputs inside a raw-typst block, with no
+// {{name}} placeholder anywhere) must not be reported as unused.
+func TestUnresolvedBareNameUsedInRawTypstBlock(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: attorney\n---\n\n<!--raw-typst\n#fld(\"attorney\", 2.75in)\n-->\n")
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(undeclared) != 0 {
+		t.Errorf("undeclared = %v, want empty", undeclared)
+	}
+	if len(unused) != 0 {
+		t.Errorf("unused = %v, want empty (attorney is used in the raw-typst block)", unused)
+	}
+}
+
+// TestUnresolvedWordBoundaryAvoidsSubstringFalsePositive pins the chosen
+// boundary: a declared name must not be considered "used" merely because it
+// is a substring of an unrelated word ("rate" inside "corporate"). Word
+// names are matched only at \b boundaries, so this document's "rate" is
+// still correctly reported as unused.
+func TestUnresolvedWordBoundaryAvoidsSubstringFalsePositive(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: rate\n---\n\nThis is a corporate letter with no standalone mention of that word.\n")
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unused) != 1 || unused[0] != "rate" {
+		t.Errorf("unused = %v, want [rate] (corporate must not count as a use of rate)", unused)
+	}
+}
+
+// TestUnresolvedOwnDeclarationDoesNotCountAsUse pins that the bare-name scan
+// only looks at the document BODY, not the frontmatter's own `vars:` list —
+// otherwise a declared variable's name would always appear "used" merely by
+// virtue of its own "- name: neverused" declaration line, defeating the
+// unused check entirely.
+func TestUnresolvedOwnDeclarationDoesNotCountAsUse(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: neverused\n---\n\nNo mention of it here.\n")
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unused) != 1 || unused[0] != "neverused" {
+		t.Errorf("unused = %v, want [neverused]", unused)
+	}
+}
+
 func TestUnresolvedScansFrontmatterUsed(t *testing.T) {
 	md := writeMD(t, `---
 title: "Letter — {{fmused}}"
