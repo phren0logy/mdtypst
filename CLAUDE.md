@@ -118,6 +118,63 @@ For the default bundled template (`@local/mdtypst`), package notation means Typs
 - **@-prefixed spec**: `Ref{Import: spec, Root: mdDir}` (Typst resolves packages from its cache)
 - **Local file path**: Import is a relative path from the driver's directory; Root is `commonAncestor(mdDir, templateDir)`
 
+### Template Variables
+
+A document may declare fillable variables and reference them as `{{name}}`:
+
+```yaml
+---
+title: "Engagement Letter — {{case}}"
+vars:
+  - name: case
+    prompt: "Re: (case caption)"
+  - name: rate
+    default: "750"
+---
+
+Re: {{case}}
+
+My rate is ${{rate}} per hour.
+```
+
+`compile`, `watch`, and `preview` prompt for any unfilled value on a TTY.
+`--var name=value` (repeatable) pre-fills or skips a prompt; `--no-input` uses
+declared defaults. `compile` with no output path skips collection entirely,
+since it never invokes typst.
+
+`{{today}}` is reserved and always available (e.g. `July 20, 2026`) unless the
+document declares or overrides it.
+
+Values reach Typst as `--input var:<name>=<value>` and are substituted by the
+generated driver, so **no case data is written to disk** — only the PDF. Note
+that `--var` values do land in shell history; the interactive form is the
+private path.
+
+Substitution rules:
+
+- **One regex pass.** A value containing `{{other}}` is inserted literally and
+  never re-expanded, so flag order cannot change the output.
+- **Body values are literal text.** Markdown metacharacters are escaped, so
+  `Smith *v.* Jones` renders with visible asterisks.
+- **Frontmatter placeholders must be quoted** — `title: "{{case}}"`, never bare
+  `title: {{case}}`. Values are escaped for a YAML double-quoted scalar, which
+  is what makes a caption like `In re: Estate` safe.
+- **A blank value** renders an underline rule in the body (fill it in by hand)
+  and an empty string in frontmatter.
+- **An undeclared `{{foo}}`** is left in the document untouched, with a warning.
+
+Known limitations:
+
+- **Placeholders inside code spans and fenced code blocks are not supported.**
+  Substitution happens before Markdown is parsed, so a value there is still
+  Markdown-escaped and its backslashes become visible: `C:\Users\a*b` renders
+  inside a fence as `C:\\Users\\a\*b`.
+- **`|` and `&` are not escaped.** A value containing `|` inside a table row
+  will split the cell; a value containing `&amp;` decodes to `&`.
+- **A document that opens with a thematic break** (`---` followed by a blank
+  line) is correctly treated as having no frontmatter. Real frontmatter always
+  has a key on the line immediately after the opening fence.
+
 ### First-Run Package Install
 
 `main.go` calls `pkgcache.Ensure()` before any subcommand runs. This installs the files from `templates/` (embedded via `go:embed`) only when the package is missing (i.e., `typst.toml` does not yet exist in the target directory). It is a no-op when already installed, so user edits to installed files are not clobbered. The target directory is:
@@ -173,6 +230,7 @@ YAML frontmatter, **kebab-case** keys:
 | `bibliography` | path | `.bib` file → `#bibliography(style: "chicago-notes")` |
 | `signature` | map | `{ name, credentials: [...] }` → appended signature block |
 | `appendix` | path | Text file → appended as an appendix |
+| `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value). Consumed by the CLI, never passed to the template. |
 
 Unknown keys are absorbed by the template's `..rest` sink and ignored.
 

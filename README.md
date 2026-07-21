@@ -224,6 +224,50 @@ Your Markdown content here…
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
 
+## Template variables
+
+Declare fillable variables in frontmatter and reference them as `{{name}}`:
+
+```yaml
+---
+title: "Engagement Letter — {{case}}"
+vars:
+  - name: case
+    prompt: "Re: (case caption)"
+  - name: rate
+    default: "750"
+---
+
+Re: {{case}}
+
+My rate is ${{rate}} per hour.
+```
+
+```bash
+mdtypst compile letter.md letter.pdf
+```
+
+You are prompted for each value, then the filled PDF is written. Values are
+never saved to disk — only the PDF is.
+
+| Flag | Effect |
+|------|--------|
+| `--var name=value` | Pre-fill or skip one prompt (repeatable). Note: lands in shell history. |
+| `--no-input` | Skip the form; use declared defaults and leave the rest blank. |
+
+`{{today}}` is always available (`July 20, 2026`) without being declared.
+
+A few rules worth knowing:
+
+- **Blank values become a fill-in-by-hand underline** in the PDF, so you can
+  generate a letter and pen in the last details.
+- **Values are literal text.** `Smith *v.* Jones` renders with visible
+  asterisks rather than italics.
+- **Quote frontmatter placeholders** — `title: "{{case}}"`, not
+  `title: {{case}}`. This is what keeps a caption like `In re: Estate` from
+  breaking the YAML.
+- **An undeclared `{{foo}}`** is left in the document as-is, with a warning.
+
 ## Citations
 
 Use `bibliography:` frontmatter to point at a `.bib` file, then inline citations in the Markdown body with raw-typst comments:
