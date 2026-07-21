@@ -39,13 +39,22 @@ func Resolve(spec, mdDir string) (Ref, error) {
 }
 
 func expandTilde(p, _ string) string {
+	return ExpandHome(p)
+}
+
+// ExpandHome expands a leading "~/" to the current user's home directory
+// (via os.UserHomeDir). Any other path — absolute, relative, or a bare
+// "~foo" naming another user's home, which this package makes no attempt to
+// resolve — is returned unchanged. Exported so callers that need to expand
+// a user-supplied path outside of template resolution (e.g. an output path
+// on the command line, which the shell never gets a chance to expand
+// because the caller must quote it) can reuse the same behavior rather than
+// reimplementing it.
+func ExpandHome(p string) string {
 	if strings.HasPrefix(p, "~/") {
 		if home, err := homeDir(); err == nil {
 			return filepath.Join(home, p[2:])
 		}
-	}
-	if !filepath.IsAbs(p) {
-		return p // made absolute by caller via filepath.Abs against CWD
 	}
 	return p
 }
