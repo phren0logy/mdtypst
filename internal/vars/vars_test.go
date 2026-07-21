@@ -100,3 +100,45 @@ func TestDeclaredMalformedYAML(t *testing.T) {
 		t.Error("want an error for malformed YAML, got nil")
 	}
 }
+
+func TestUnresolvedFindsBothDirections(t *testing.T) {
+	md := writeMD(t, `---
+vars:
+  - name: case
+  - name: neverused
+---
+
+Re: {{case}} on {{typo}} and {{typo}} again, plus {{today}}.
+`)
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// {{typo}} is used but not declared; de-duplicated despite two uses.
+	// {{today}} is reserved and must never be reported.
+	if len(undeclared) != 1 || undeclared[0] != "typo" {
+		t.Errorf("undeclared = %v, want [typo]", undeclared)
+	}
+	if len(unused) != 1 || unused[0] != "neverused" {
+		t.Errorf("unused = %v, want [neverused]", unused)
+	}
+}
+
+func TestUnresolvedCleanDocument(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: case\n---\n\nRe: {{case}}\n")
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(undeclared) != 0 || len(unused) != 0 {
+		t.Errorf("undeclared = %v, unused = %v; want both empty", undeclared, unused)
+	}
+}

@@ -5,7 +5,9 @@ package vars
 
 import (
 	"fmt"
+	"os"
 	"regexp"
+	"sort"
 
 	"github.com/phren0logy/mdtypst/internal/frontmatter"
 	"gopkg.in/yaml.v3"
@@ -69,4 +71,39 @@ func Declared(mdPath string) ([]Var, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// placeholderRE matches a {{name}} placeholder. It must stay in sync with the
+// regex the driver uses for substitution.
+var placeholderRE = regexp.MustCompile(`\{\{([A-Za-z0-9_-]+)\}\}`)
+
+// Unresolved reports placeholders used in the document but not declared, and
+// names declared but never used. Both lists are sorted and de-duplicated. The
+// reserved Today variable is never reported as undeclared.
+func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err error) {
+	b, err := os.ReadFile(mdPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	declared := make(map[string]bool, len(decls))
+	for _, v := range decls {
+		declared[v.Name] = true
+	}
+	used := map[string]bool{}
+	for _, m := range placeholderRE.FindAllStringSubmatch(string(b), -1) {
+		used[m[1]] = true
+	}
+	for n := range used {
+		if !declared[n] && n != Today {
+			undeclared = append(undeclared, n)
+		}
+	}
+	for n := range declared {
+		if !used[n] {
+			unused = append(unused, n)
+		}
+	}
+	sort.Strings(undeclared)
+	sort.Strings(unused)
+	return undeclared, unused, nil
 }
