@@ -273,6 +273,146 @@ func TestSingleQuotedNoFrontmatter(t *testing.T) {
 	}
 }
 
+// TestSingleQuotedFlagsListItem pins the first gap a reviewer found: a
+// single-quoted scalar as a sequence entry has no colon on its line at all,
+// so a scan that only looks at text after a line's first colon misses it
+// entirely. This shape is not theoretical: the bundled template's own
+// letterhead.services is exactly a list of single-quoted-friendly strings.
+func TestSingleQuotedFlagsListItem(t *testing.T) {
+	md := writeMD(t, `---
+letterhead:
+  services:
+    - 'Forensic evaluation for {{case}}'
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "case" {
+		t.Errorf("got %v, want [case]", got)
+	}
+}
+
+// TestSingleQuotedFlagsFlowMapping pins the second gap: a single-quoted
+// scalar nested inside a flow mapping on the same line as its outer key. The
+// line's first colon separates "letterhead" from "{ name: '...' }", whose
+// trimmed value starts with "{", not "'", so the old prefix check missed it.
+func TestSingleQuotedFlagsFlowMapping(t *testing.T) {
+	md := writeMD(t, `---
+letterhead: { name: 'Law Offices of {{case}}' }
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "case" {
+		t.Errorf("got %v, want [case]", got)
+	}
+}
+
+// TestSingleQuotedNoPlaceholderNoWarning pins the false-positive boundary: a
+// single-quoted value with no placeholder inside it must never be flagged,
+// regardless of the shape it appears in.
+func TestSingleQuotedNoPlaceholderNoWarning(t *testing.T) {
+	md := writeMD(t, `---
+title: 'Letter'
+letterhead: { name: 'Law Offices' }
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+}
+
+// TestSingleQuotedIgnoresApostropheInDoubleQuoted pins the boundary that
+// motivates requiring a matching quote PAIR rather than just "a single quote
+// character appears somewhere on the line": a double-quoted value containing
+// an apostrophe has only one '\'' character on its line, so no pair — and
+// hence no false warning — is found.
+func TestSingleQuotedIgnoresApostropheInDoubleQuoted(t *testing.T) {
+	md := writeMD(t, `---
+title: "Smith's Estate {{case}}"
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+}
+
+// TestSingleQuotedIgnoresPlaceholderInBodyOnly pins that the scan is scoped
+// to the frontmatter block: the body's {{case}} must not be flagged merely
+// because the frontmatter happens to use single quotes elsewhere (for a
+// value containing no placeholder).
+func TestSingleQuotedIgnoresPlaceholderInBodyOnly(t *testing.T) {
+	md := writeMD(t, `---
+letterhead: { name: 'Law Offices' }
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+}
+
+// TestSingleQuotedIgnoresDoubleQuotedListItemAndFlowMapping pins that
+// double-quoted scalars in the two newly-caught shapes (sequence entry, flow
+// mapping) remain correctly un-flagged, matching the plain-scalar case in
+// TestSingleQuotedIgnoresDoubleQuotedScalar.
+func TestSingleQuotedIgnoresDoubleQuotedListItemAndFlowMapping(t *testing.T) {
+	md := writeMD(t, `---
+letterhead:
+  name: 'placeholder-free anchor'
+  services:
+    - "Forensic evaluation for {{case}}"
+  contact: { phone: "555-1234 for {{case}}" }
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+}
+
 func TestUnresolvedScansFrontmatterUsed(t *testing.T) {
 	md := writeMD(t, `---
 title: "Letter — {{fmused}}"

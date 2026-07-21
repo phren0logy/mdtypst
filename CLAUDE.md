@@ -185,8 +185,12 @@ Known limitations:
   is correct only inside a DOUBLE-quoted YAML scalar; in a single-quoted
   scalar (`title: '{{case}}'`) the backslashes it introduces are literal text,
   not escapes, so a value containing a `"` or `\` renders corrupted with no
-  error. `mdtypst` warns on this (a heuristic frontmatter line scan, not a
-  YAML parser) but does not block the compile — use double quotes.
+  error. `mdtypst` warns on plain scalars, single-quoted sequence entries
+  (`- '...{{case}}...'`), and single-quoted scalars nested in a same-line flow
+  mapping (`letterhead: { name: '...{{case}}...' }`), but it is a heuristic
+  line scan, not a YAML parser: it does not detect folded or multi-line
+  single-quoted scalars, and it does not block the compile — use double
+  quotes.
 - **A document that opens with a thematic break** (`---` followed by a blank
   line) is correctly treated as having no frontmatter. Real frontmatter always
   has a key on the line immediately after the opening fence.

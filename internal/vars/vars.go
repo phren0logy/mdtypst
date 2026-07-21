@@ -112,15 +112,29 @@ func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err er
 	return undeclared, unused, nil
 }
 
+// singleQuotedScalarRE matches a single-quoted YAML scalar — an opening `'`,
+// a run of non-quote characters containing at least one {{placeholder}}, and
+// a closing `'` — anywhere on a line. Scanning for the quote PAIR (rather
+// than only checking what follows a line's first colon) is what catches a
+// single-quoted sequence entry (`- 'Letter for {{case}}'`, no colon at all)
+// and a single-quoted scalar nested inside a flow mapping on the same line as
+// its outer key (`letterhead: { name: 'Law Offices of {{case}}' }`). It also
+// naturally avoids false positives: a double-quoted scalar containing a
+// single apostrophe (`title: "Smith's Estate {{case}}"`) has only one `'` on
+// the line, so no pair — and hence no match — is found.
+var singleQuotedScalarRE = regexp.MustCompile(`'[^'\n]*\{\{[A-Za-z0-9_-]+\}\}[^'\n]*'`)
+
 // SingleQuoted reports placeholders that appear inside a single-quoted
 // frontmatter scalar, e.g. `title: 'Letter — {{case}}'`. The driver's
 // yaml-escape is correct only inside a DOUBLE-quoted YAML scalar — in a
 // single-quoted scalar `\"` is literal text, not an escape — so a value
 // containing a backslash or double quote is silently corrupted there. This
-// is a heuristic line scan, not a YAML parser: it flags any frontmatter line
-// whose value begins with a single quote and contains a {{placeholder}}, and
-// does not attempt to handle multi-line, folded, or otherwise exotic YAML
-// scalar shapes. The returned names are sorted and de-duplicated.
+// is a heuristic line scan, not a YAML parser: it flags any single line
+// whose text contains a single-quoted scalar with a {{placeholder}} inside
+// it (plain scalars, sequence entries, and same-line flow mappings alike),
+// and does not attempt to handle multi-line, folded, or otherwise exotic
+// YAML scalar shapes that span more than one line. The returned names are
+// sorted and de-duplicated.
 func SingleQuoted(mdPath string) ([]string, error) {
 	block, err := frontmatter.Block(mdPath)
 	if err != nil || block == "" {
@@ -128,15 +142,10 @@ func SingleQuoted(mdPath string) ([]string, error) {
 	}
 	found := map[string]bool{}
 	for _, line := range strings.Split(block, "\n") {
-		_, val, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		if !strings.HasPrefix(strings.TrimSpace(val), "'") {
-			continue
-		}
-		for _, m := range placeholderRE.FindAllStringSubmatch(line, -1) {
-			found[m[1]] = true
+		for _, scalar := range singleQuotedScalarRE.FindAllString(line, -1) {
+			for _, m := range placeholderRE.FindAllStringSubmatch(scalar, -1) {
+				found[m[1]] = true
+			}
 		}
 	}
 	if len(found) == 0 {

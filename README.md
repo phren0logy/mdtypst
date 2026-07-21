@@ -288,8 +288,11 @@ Known limitations:
 - **Single-quoted frontmatter scalars are not escaped correctly.** Values are
   escaped for a *double*-quoted YAML scalar; inside single quotes
   (`title: '{{case}}'`) that escaping is wrong and can silently corrupt a
-  value containing `"` or `\`. `mdtypst` warns when it detects this, but
-  always prefer double quotes.
+  value containing `"` or `\`. `mdtypst` warns on this for plain scalars,
+  single-quoted list items (`- '...{{case}}...'`), and single-quoted scalars
+  nested in a same-line flow mapping (`{ name: '...{{case}}...' }`) — but the
+  detector is a heuristic line scan, not a YAML parser, so it cannot see a
+  folded or multi-line single-quoted scalar. Always prefer double quotes.
 
 ## Citations
 
