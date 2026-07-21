@@ -43,7 +43,7 @@ are load-bearing; re-check if either dependency is upgraded.
 | `sys.inputs.pairs()`, `.starts-with()`, `.slice()`, `.fold()` exist | Confirmed. |
 | `str.replace` with a string pattern is literal, not regex; `$` in replacement is literal | Confirmed. |
 | `typst` splits `--input k=v` on the first `=`; duplicate keys are last-wins | Confirmed. |
-| `tinymist preview --input` accepts colon-bearing keys | **Unverified** — tinymist not installed during review. One-command check before shipping; tinymist reimplements its own CLI. |
+| `tinymist preview --input` accepts colon-bearing keys | **Unverified** — tinymist is not installed on the dev machine. One-command check before shipping; tinymist reimplements its own CLI. Only `mdtypst preview` is at risk; editor-integrated preview passes no inputs at all. |
 
 ## Design
 
@@ -185,6 +185,13 @@ Accepted exposures, all documented rather than papered over:
 2. **Shell history.** `--var case="Smith v. Jones"` lands verbatim in `~/.zsh_history`, which
    *persists* — arguably worse than the `ps` exposure. This is why the goal above is scoped to
    the interactive path. `--var` is an automation escape hatch; its flag help says so.
+
+The self-contained driver survives. Editor-integrated tinymist preview (Zed, VS Code) opens
+the driver directly and passes no `--input var:*`; every placeholder then takes the
+"undeclared" branch and is left **literal**, so the preview shows `Re: {{case}}` rather than
+blanks or an error. This is the desirable behavior — editor preview is for iterating on the
+boilerplate prose, and literal placeholders show exactly where the fillable fields sit. The
+`mdfile` default that makes the driver standalone is unaffected.
 
 No escaping is needed at the argv layer: Go's `exec` passes argv directly with no shell, and
 `sys.inputs` values are already strings. (This is separate from, and does not substitute for,
