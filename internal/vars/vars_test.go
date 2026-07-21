@@ -226,6 +226,53 @@ No placeholders in the body.
 // TestUnresolvedScansFrontmatterUsed is the mirror case: a declared name
 // used only inside a frontmatter scalar (never in the body) must count as
 // used, not unused.
+func TestSingleQuotedFlagsSingleQuotedScalar(t *testing.T) {
+	md := writeMD(t, `---
+title: 'Letter — {{case}}'
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "case" {
+		t.Errorf("got %v, want [case]", got)
+	}
+}
+
+func TestSingleQuotedIgnoresDoubleQuotedScalar(t *testing.T) {
+	md := writeMD(t, `---
+title: "Letter — {{case}}"
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("got %v, want none (double-quoted scalars are correctly escaped)", got)
+	}
+}
+
+func TestSingleQuotedNoFrontmatter(t *testing.T) {
+	md := writeMD(t, "# No frontmatter\n\n{{case}}\n")
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+}
+
 func TestUnresolvedScansFrontmatterUsed(t *testing.T) {
 	md := writeMD(t, `---
 title: "Letter — {{fmused}}"

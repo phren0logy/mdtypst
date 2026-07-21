@@ -36,8 +36,23 @@ func TestCollectBlankWhenNoDefault(t *testing.T) {
 	}
 }
 
-func TestCollectInjectsToday(t *testing.T) {
+func TestCollectNoDeclsOmitsToday(t *testing.T) {
+	// A document with no vars: block has opted out of templating entirely, so
+	// {{today}} in its prose must be left untouched — no generated value.
 	got, err := Collect(nil, nil, false, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := got[Today]; ok {
+		t.Errorf("today = %q, want absent when the document declares no variables", v)
+	}
+}
+
+func TestCollectWithDeclsInjectsToday(t *testing.T) {
+	// Once a document declares at least one variable, {{today}} remains
+	// available without being declared, exactly as before.
+	decls := []Var{{Name: "case"}}
+	got, err := Collect(decls, nil, false, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}

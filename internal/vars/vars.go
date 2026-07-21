@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/phren0logy/mdtypst/internal/frontmatter"
 	"gopkg.in/yaml.v3"
@@ -109,4 +110,42 @@ func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err er
 	sort.Strings(undeclared)
 	sort.Strings(unused)
 	return undeclared, unused, nil
+}
+
+// SingleQuoted reports placeholders that appear inside a single-quoted
+// frontmatter scalar, e.g. `title: 'Letter — {{case}}'`. The driver's
+// yaml-escape is correct only inside a DOUBLE-quoted YAML scalar — in a
+// single-quoted scalar `\"` is literal text, not an escape — so a value
+// containing a backslash or double quote is silently corrupted there. This
+// is a heuristic line scan, not a YAML parser: it flags any frontmatter line
+// whose value begins with a single quote and contains a {{placeholder}}, and
+// does not attempt to handle multi-line, folded, or otherwise exotic YAML
+// scalar shapes. The returned names are sorted and de-duplicated.
+func SingleQuoted(mdPath string) ([]string, error) {
+	block, err := frontmatter.Block(mdPath)
+	if err != nil || block == "" {
+		return nil, err
+	}
+	found := map[string]bool{}
+	for _, line := range strings.Split(block, "\n") {
+		_, val, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		if !strings.HasPrefix(strings.TrimSpace(val), "'") {
+			continue
+		}
+		for _, m := range placeholderRE.FindAllStringSubmatch(line, -1) {
+			found[m[1]] = true
+		}
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(found))
+	for n := range found {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out, nil
 }

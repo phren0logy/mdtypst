@@ -255,7 +255,13 @@ never saved to disk — only the PDF is.
 | `--var name=value` | Pre-fill or skip one prompt (repeatable). Note: lands in shell history. |
 | `--no-input` | Skip the form; use declared defaults and leave the rest blank. |
 
-`{{today}}` is always available (`July 20, 2026`) without being declared.
+`{{today}}` is always available (`July 20, 2026`) without being declared, but
+only in documents that declare at least one `vars:` entry — a document with no
+`vars:` block leaves a literal `{{today}}` untouched.
+
+Leaving a form field empty keeps the declared default rather than blanking it;
+the only way to force a blank value for a variable with a `default:` is
+`--var name=`.
 
 A few rules worth knowing:
 
@@ -263,10 +269,27 @@ A few rules worth knowing:
   generate a letter and pen in the last details.
 - **Values are literal text.** `Smith *v.* Jones` renders with visible
   asterisks rather than italics.
-- **Quote frontmatter placeholders** — `title: "{{case}}"`, not
-  `title: {{case}}`. This is what keeps a caption like `In re: Estate` from
-  breaking the YAML.
+- **Double-quote frontmatter placeholders** — `title: "{{case}}"`, not
+  `title: {{case}}` and not single-quoted `title: '{{case}}'`. This is what
+  keeps a caption like `In re: Estate` from breaking the YAML; single quotes
+  look like they'd work but corrupt the value instead (see Known limitations).
 - **An undeclared `{{foo}}`** is left in the document as-is, with a warning.
+
+Known limitations:
+
+- **Placeholders inside code spans and fenced code blocks are not supported.**
+  Substitution happens before Markdown is parsed, so a value there is still
+  Markdown-escaped and its backslashes become visible.
+- **`|` and `&` are not escaped.** A value containing `|` inside a table row
+  will split the cell; a value containing `&amp;` decodes to `&`.
+- **List markers are not escaped.** A value beginning `- ` or `1. ` at the
+  start of a line becomes a Markdown bullet or numbered-list item instead of
+  literal text.
+- **Single-quoted frontmatter scalars are not escaped correctly.** Values are
+  escaped for a *double*-quoted YAML scalar; inside single quotes
+  (`title: '{{case}}'`) that escaping is wrong and can silently corrupt a
+  value containing `"` or `\`. `mdtypst` warns when it detects this, but
+  always prefer double quotes.
 
 ## Citations
 

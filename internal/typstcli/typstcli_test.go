@@ -59,6 +59,17 @@ func TestWatchArgsWithValues(t *testing.T) {
 	}
 }
 
+func TestInputArgsValueContainingEquals(t *testing.T) {
+	// The split on "=" happens only when parsing --var flags (cmd/vars.go);
+	// once a value reaches here it must pass through untouched, so "a=b"
+	// stays a single argv element rather than being cut again.
+	got := inputArgs(map[string]string{"note": "a=b"})
+	want := []string{"--input", "var:note=a=b"}
+	if !slices.Equal(got, want) {
+		t.Errorf("inputArgs = %v\nwant %v", got, want)
+	}
+}
+
 func TestEmptyValuesEmitNoInputs(t *testing.T) {
 	got := CompileArgs("/docs", "/d.typ", "", "r.md", map[string]string{})
 	for _, a := range got {

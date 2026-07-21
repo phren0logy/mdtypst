@@ -53,6 +53,11 @@ func collectVars(cmd *cobra.Command, md string, varFlags []string, noInput bool)
 				"warning: declared but never used: %s\n", strings.Join(unused, ", "))
 		}
 	}
+	if names, err := vars.SingleQuoted(md); err == nil && len(names) > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(),
+			"warning: placeholder(s) in a single-quoted frontmatter scalar, use double quotes instead: %s\n",
+			strings.Join(names, ", "))
+	}
 	interactive := !noInput &&
 		cterm.IsTerminal(uintptr(os.Stdout.Fd())) &&
 		cterm.IsTerminal(uintptr(os.Stdin.Fd()))

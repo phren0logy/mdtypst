@@ -140,10 +140,15 @@ My rate is ${{rate}} per hour.
 `compile`, `watch`, and `preview` prompt for any unfilled value on a TTY.
 `--var name=value` (repeatable) pre-fills or skips a prompt; `--no-input` uses
 declared defaults. `compile` with no output path skips collection entirely,
-since it never invokes typst.
+since it never invokes typst. Leaving a form field empty keeps the declared
+default rather than blanking it — the only way to force a blank value for a
+variable that has a `default:` is `--var name=`.
 
-`{{today}}` is reserved and always available (e.g. `July 20, 2026`) unless the
-document declares or overrides it.
+`{{today}}` is reserved and always available (e.g. `July 20, 2026`) in any
+document that declares at least one `vars:` entry, unless that document itself
+declares or overrides `today`. A document with no `vars:` block at all has
+opted out of templating entirely, so `{{today}}` there is left untouched — an
+explicit `--var today=...` still overrides it regardless.
 
 Values reach Typst as `--input var:<name>=<value>` and are substituted by the
 generated driver, so **no case data is written to disk** — only the PDF. Note
@@ -156,9 +161,11 @@ Substitution rules:
   never re-expanded, so flag order cannot change the output.
 - **Body values are literal text.** Markdown metacharacters are escaped, so
   `Smith *v.* Jones` renders with visible asterisks.
-- **Frontmatter placeholders must be quoted** — `title: "{{case}}"`, never bare
-  `title: {{case}}`. Values are escaped for a YAML double-quoted scalar, which
-  is what makes a caption like `In re: Estate` safe.
+- **Frontmatter placeholders must be DOUBLE-quoted** — `title: "{{case}}"`,
+  never bare `title: {{case}}` and never single-quoted `title: '{{case}}'`.
+  Values are escaped for a YAML double-quoted scalar, which is what makes a
+  caption like `In re: Estate` safe; the same escaping is wrong inside a
+  single-quoted scalar (see Known limitations).
 - **A blank value** renders an underline rule in the body (fill it in by hand)
   and an empty string in frontmatter.
 - **An undeclared `{{foo}}`** is left in the document untouched, with a warning.
@@ -171,6 +178,15 @@ Known limitations:
   inside a fence as `C:\\Users\\a\*b`.
 - **`|` and `&` are not escaped.** A value containing `|` inside a table row
   will split the cell; a value containing `&amp;` decodes to `&`.
+- **List markers are not escaped.** A value beginning `- ` or `1. ` at the
+  start of a line is consumed as a Markdown bullet or numbered-list item
+  rather than rendered as literal text — same class of gap as `|` and `&`.
+- **Single-quoted frontmatter scalars are not escaped correctly.** `yaml-escape`
+  is correct only inside a DOUBLE-quoted YAML scalar; in a single-quoted
+  scalar (`title: '{{case}}'`) the backslashes it introduces are literal text,
+  not escapes, so a value containing a `"` or `\` renders corrupted with no
+  error. `mdtypst` warns on this (a heuristic frontmatter line scan, not a
+  YAML parser) but does not block the compile — use double quotes.
 - **A document that opens with a thematic break** (`---` followed by a blank
   line) is correctly treated as having no frontmatter. Real frontmatter always
   has a key on the line immediately after the opening fence.

@@ -67,7 +67,9 @@ func Collect(decls []Var, overrides map[string]string, interactive bool, now tim
 				Value(&typed[i]))
 		}
 		if err := huh.NewForm(huh.NewGroup(fields...)).WithTheme(ui.HuhTheme()).Run(); err != nil {
-			return nil, err
+			// %w keeps errors.Is(err, huh.ErrUserAborted) working for any
+			// caller that checks for user cancellation specifically.
+			return nil, fmt.Errorf("collecting template variables: %w", err)
 		}
 		for i, v := range ask {
 			if s := strings.TrimSpace(typed[i]); s != "" {
@@ -82,7 +84,10 @@ func Collect(decls []Var, overrides map[string]string, interactive bool, now tim
 
 	// The reserved date fills in only when the document neither declares nor
 	// overrides it, so precedence is decided here rather than by the driver.
-	if _, ok := values[Today]; !ok {
+	// A document with no declared variables at all has opted out of templating
+	// entirely, so the generated date is withheld too — an explicit --var
+	// override, handled above, still passes through unconditionally.
+	if _, ok := values[Today]; !ok && len(decls) > 0 {
 		values[Today] = now.Format(dateFormat)
 	}
 	return values, nil
