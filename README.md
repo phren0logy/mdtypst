@@ -263,6 +263,12 @@ never saved to disk — only the PDF is.
 only in documents that declare at least one `vars:` entry — a document with no
 `vars:` block leaves a literal `{{today}}` untouched.
 
+`{{today-iso}}` is a second always-available variable, rendered `2026-07-21`
+instead of `{{today}}`'s `July 20, 2026`, following the exact same rules.
+Prefer it for output-path prefixes: `{{today}}` slugs to `July-21-2026`,
+which doesn't sort chronologically in a file listing, while `{{today-iso}}`
+slugs to `2026-07-21`, which does.
+
 Leaving a form field empty keeps the declared default rather than blanking it;
 the only way to force a blank value for a variable with a `default:` is
 `--var name=`.
@@ -326,10 +332,14 @@ Known limitations:
 (`preview` has no output path, so this doesn't apply there):
 
 ```bash
-mdtypst compile engagement-letter.md "~/Desktop/{{today}}-{{case}}.pdf"
+mdtypst compile engagement-letter.md "~/Desktop/{{today-iso}}-{{case}}.pdf"
 #   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
 #   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
 ```
+
+Use `{{today-iso}}` rather than `{{today}}` for a date prefix like this one —
+it sorts chronologically in a file listing; `{{today}}` (`July-21-2026` once
+slugged) does not.
 
 This is what lets a value you only typed into the interactive form — never
 passed as `--var`, which lands in shell history — name the output file. A
@@ -360,9 +370,9 @@ Two things fail loudly here that don't in the document body:
   `cannot build output path: variable "case" is empty` instead of silently
   truncating the filename.
 
-`{{today}}` works in the output path like any other variable, subject to the
-same rule as everywhere else: it's only injected when the document declares
-at least one `vars:` entry.
+`{{today}}` and `{{today-iso}}` work in the output path like any other
+variable, subject to the same rule as everywhere else: each is only injected
+when the document declares at least one `vars:` entry.
 
 ## Citations
 

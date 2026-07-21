@@ -13,17 +13,36 @@ import (
 // dateFormat is how the reserved Today variable renders, e.g. "July 20, 2026".
 const dateFormat = "January 2, 2006"
 
+// isoDateFormat is how the reserved TodayISO variable renders, e.g.
+// "2026-07-20" — chosen so it sorts chronologically as a filename prefix.
+const isoDateFormat = "2006-01-02"
+
+// reservedNames lists the reserved variable names in a stable order, used
+// by both ValidateOverrides and ExpandPath (path.go) to build a
+// declared-names list without listing either twice when a document also
+// declares its own "today" or "today-iso".
+var reservedNames = []string{Today, TodayISO}
+
 // ValidateOverrides rejects --var flags naming variables the document does not
 // declare, so a typo fails loudly instead of silently doing nothing. The
-// reserved Today name is always accepted.
+// reserved Today and TodayISO names are always accepted.
 func ValidateOverrides(decls []Var, overrides map[string]string) error {
-	valid := map[string]bool{Today: true}
-	names := make([]string, 0, len(decls)+1)
+	valid := map[string]bool{Today: true, TodayISO: true}
+	seen := map[string]bool{}
+	names := make([]string, 0, len(decls)+len(reservedNames))
 	for _, v := range decls {
 		valid[v.Name] = true
-		names = append(names, v.Name)
+		if !seen[v.Name] {
+			seen[v.Name] = true
+			names = append(names, v.Name)
+		}
 	}
-	names = append(names, Today)
+	for _, r := range reservedNames {
+		if !seen[r] {
+			seen[r] = true
+			names = append(names, r)
+		}
+	}
 
 	var bad []string
 	for k := range overrides {
@@ -123,13 +142,16 @@ func Collect(decls []Var, overrides map[string]string, interactive bool, now tim
 		return nil, fmt.Errorf("missing required variable(s): %s", strings.Join(missing, ", "))
 	}
 
-	// The reserved date fills in only when the document neither declares nor
-	// overrides it, so precedence is decided here rather than by the driver.
+	// The reserved dates fill in only when the document neither declares nor
+	// overrides them, so precedence is decided here rather than by the driver.
 	// A document with no declared variables at all has opted out of templating
 	// entirely, so the generated date is withheld too — an explicit --var
 	// override, handled above, still passes through unconditionally.
 	if _, ok := values[Today]; !ok && len(decls) > 0 {
 		values[Today] = now.Format(dateFormat)
+	}
+	if _, ok := values[TodayISO]; !ok && len(decls) > 0 {
+		values[TodayISO] = now.Format(isoDateFormat)
 	}
 	return values, nil
 }

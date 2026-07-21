@@ -190,7 +190,7 @@ vars:
   - name: neverused
 ---
 
-Re: {{case}} on {{typo}} and {{typo}} again, plus {{today}}.
+Re: {{case}} on {{typo}} and {{typo}} again, plus {{today}} and {{today-iso}}.
 `)
 	decls, err := Declared(md)
 	if err != nil {
@@ -201,7 +201,7 @@ Re: {{case}} on {{typo}} and {{typo}} again, plus {{today}}.
 		t.Fatal(err)
 	}
 	// {{typo}} is used but not declared; de-duplicated despite two uses.
-	// {{today}} is reserved and must never be reported.
+	// {{today}} and {{today-iso}} are reserved and must never be reported.
 	if len(undeclared) != 1 || undeclared[0] != "typo" {
 		t.Errorf("undeclared = %v, want [typo]", undeclared)
 	}

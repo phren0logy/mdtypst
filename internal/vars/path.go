@@ -58,18 +58,28 @@ func Slug(s string) string {
 //     made entirely of punctuation, e.g. "...") — is an error rather than a
 //     silently truncated filename.
 //
-// The reserved Today name is always accepted, matching ValidateOverrides;
-// if the document declares no vars: block at all, Collect never injects a
-// value for it, so using {{today}} in the output path in that situation
-// surfaces as the same "is empty" error as any other unset variable.
+// The reserved Today and TodayISO names are always accepted, matching
+// ValidateOverrides; if the document declares no vars: block at all, Collect
+// never injects a value for either, so using {{today}} or {{today-iso}} in
+// the output path in that situation surfaces as the same "is empty" error as
+// any other unset variable.
 func ExpandPath(tmpl string, values map[string]string, decls []Var) (string, error) {
-	valid := map[string]bool{Today: true}
-	names := make([]string, 0, len(decls)+1)
+	valid := map[string]bool{Today: true, TodayISO: true}
+	seen := map[string]bool{}
+	names := make([]string, 0, len(decls)+len(reservedNames))
 	for _, v := range decls {
 		valid[v.Name] = true
-		names = append(names, v.Name)
+		if !seen[v.Name] {
+			seen[v.Name] = true
+			names = append(names, v.Name)
+		}
 	}
-	names = append(names, Today)
+	for _, r := range reservedNames {
+		if !seen[r] {
+			seen[r] = true
+			names = append(names, r)
+		}
+	}
 	sort.Strings(names)
 
 	var firstErr error

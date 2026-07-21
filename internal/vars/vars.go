@@ -17,6 +17,13 @@ import (
 // Today is the reserved variable name filled in with the current date.
 const Today = "today"
 
+// TodayISO is the reserved variable name filled in with the current date in
+// ISO 8601 (YYYY-MM-DD) form. It follows exactly the same injection rules as
+// Today (see Collect), and exists specifically for output-path prefixes:
+// unlike Today's "July 21, 2026" (which slugs to "July-21-2026" and does not
+// sort chronologically), "2026-07-21" sorts correctly as a filename prefix.
+const TodayISO = "today-iso"
+
 // Var is one declared template variable.
 type Var struct {
 	Name     string
@@ -108,7 +115,7 @@ var placeholderRE = regexp.MustCompile(`\{\{([A-Za-z0-9_-]+)\}\}`)
 
 // Unresolved reports placeholders used in the document but not declared, and
 // names declared but never used. Both lists are sorted and de-duplicated. The
-// reserved Today variable is never reported as undeclared.
+// reserved Today and TodayISO variables are never reported as undeclared.
 //
 // "Used" for the unused-half of this check is deliberately broader than a
 // {{name}} placeholder: a document may consume a declared variable another
@@ -145,7 +152,7 @@ func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err er
 		used[m[1]] = true
 	}
 	for n := range used {
-		if !declared[n] && n != Today {
+		if !declared[n] && n != Today && n != TodayISO {
 			undeclared = append(undeclared, n)
 		}
 	}

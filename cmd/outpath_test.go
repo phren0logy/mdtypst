@@ -144,6 +144,78 @@ func TestWatchBuildsOutputPathFromPlaceholder(t *testing.T) {
 	}
 }
 
+// TestCompileRejectsBadExtensionBeforeCollectingVars proves the .pdf
+// extension check on the RAW output-path argument runs before variable
+// collection (and before driver.Write), not just after substitution. The
+// document declares a required variable with no default and no --var/
+// --no-input is passed: if the extension check ran first, the error names
+// the bad extension; if collectVars ran first (the pre-fix ordering), the
+// error would instead be "missing required variable(s)" — which also
+// wrongly means the interactive form would have popped up first on a TTY.
+func TestCompileRejectsBadExtensionBeforeCollectingVars(t *testing.T) {
+	dir := t.TempDir()
+	md := dir + "/letter.md"
+	body := "---\ntitle: \"L\"\nvars:\n  - name: attorney\n    required: true\n---\n\nRe: {{attorney}}\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := NewRoot()
+	c.SetArgs([]string{"compile", md, filepath.Join(dir, "out.txt")})
+	err := c.Execute()
+	if err == nil {
+		t.Fatal("expected an error rejecting the bad extension")
+	}
+	if !strings.Contains(err.Error(), ".txt") {
+		t.Errorf("err = %v, want the extension error", err)
+	}
+	if strings.Contains(err.Error(), "required") {
+		t.Errorf("err = %v, want the extension check to fail BEFORE variable collection (got the missing-required-variable error instead)", err)
+	}
+	// No driver file should have been written either — the extension check
+	// runs before driver.Write.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".mdtypst.typ") {
+			t.Errorf("driver file %s was written despite the bad extension failing first", e.Name())
+		}
+	}
+}
+
+// TestWatchRejectsBadExtensionBeforeCollectingVars mirrors
+// TestCompileRejectsBadExtensionBeforeCollectingVars for the watch subcommand.
+func TestWatchRejectsBadExtensionBeforeCollectingVars(t *testing.T) {
+	dir := t.TempDir()
+	md := dir + "/letter.md"
+	body := "---\ntitle: \"L\"\nvars:\n  - name: attorney\n    required: true\n---\n\nRe: {{attorney}}\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := NewRoot()
+	c.SetArgs([]string{"watch", md, filepath.Join(dir, "out.txt")})
+	err := c.Execute()
+	if err == nil {
+		t.Fatal("expected an error rejecting the bad extension")
+	}
+	if !strings.Contains(err.Error(), ".txt") {
+		t.Errorf("err = %v, want the extension error", err)
+	}
+	if strings.Contains(err.Error(), "required") {
+		t.Errorf("err = %v, want the extension check to fail BEFORE variable collection (got the missing-required-variable error instead)", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".mdtypst.typ") {
+			t.Errorf("driver file %s was written despite the bad extension failing first", e.Name())
+		}
+	}
+}
+
 // TestCompileOutputPathPlaceholdersEndToEnd exercises the whole path through
 // a real typst compile: --var supplies "case" non-interactively (standing in
 // for a typed form answer), and the produced PDF must land at the slugified

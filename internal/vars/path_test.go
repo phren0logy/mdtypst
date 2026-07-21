@@ -183,3 +183,51 @@ func TestExpandPathTodayUndeclaredAndUnsetIsEmptyError(t *testing.T) {
 		t.Errorf("err = %q, want %q", err.Error(), want)
 	}
 }
+
+func TestExpandPathTodayISOWorksLikeAnyVariable(t *testing.T) {
+	decls := []Var{{Name: "case"}}
+	values := map[string]string{"case": "Smith", TodayISO: "2026-07-21"}
+	got, err := ExpandPath("{{today-iso}}-{{case}}.pdf", values, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "2026-07-21-Smith.pdf" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestExpandPathTodayISOUndeclaredAndUnsetIsEmptyError(t *testing.T) {
+	// No vars: block at all means Collect never injects {{today-iso}}; using
+	// it in the output path template must fail loudly, not silently.
+	got, err := ExpandPath("{{today-iso}}.pdf", nil, nil)
+	if err == nil {
+		t.Fatalf("want an error, got %q", got)
+	}
+	want := `cannot build output path: variable "today-iso" is empty`
+	if err.Error() != want {
+		t.Errorf("err = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestExpandPathDeclaredNamesListedOnceEach(t *testing.T) {
+	// Regression test for the dedup fix: a document that declares its own
+	// "today" must not get it listed twice in the declared-names list. Count
+	// exact tokens after splitting on ", " (a plain substring count of
+	// "today" would also match inside "today-iso").
+	decls := []Var{{Name: "today"}, {Name: "case"}}
+	values := map[string]string{"today": "July 21, 2026", "case": "Smith"}
+	_, err := ExpandPath("{{typo}}.pdf", values, decls)
+	if err == nil {
+		t.Fatal("want an error for an undeclared placeholder")
+	}
+	parts := strings.Split(err.Error(), ", ")
+	count := 0
+	for _, p := range parts {
+		if strings.TrimSuffix(p, ")") == "today" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("err = %v, want bare \"today\" listed exactly once", err)
+	}
+}

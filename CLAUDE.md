@@ -150,6 +150,16 @@ declares or overrides `today`. A document with no `vars:` block at all has
 opted out of templating entirely, so `{{today}}` there is left untouched — an
 explicit `--var today=...` still overrides it regardless.
 
+`{{today-iso}}` is a second reserved variable, rendered in ISO 8601 form (e.g.
+`2026-07-21`) instead of `{{today}}`'s `July 20, 2026`. It follows exactly the
+same rules as `{{today}}` (injected only when `vars:` declares at least one
+entry, only when not itself declared/overridden by the document, always a
+legal `--var name`, never reported as undeclared). Prefer `{{today-iso}}` over
+`{{today}}` for output-path prefixes specifically: `{{today}}` slugs to
+`July-21-2026`, which does not sort chronologically in a file listing
+(`April-*` sorts before `July-*`); `{{today-iso}}` slugs to `2026-07-21`,
+which does.
+
 A `vars:` entry may set `required: true` (also accepts `"true"`, `yes`, `on`,
 and their `false`/`no`/`off` counterparts, case-insensitively; anything else is
 a compile-time error naming the offending variable). A required variable must
@@ -228,21 +238,31 @@ Known limitations:
 itself (`preview` has no output path, so this does not apply there):
 
 ```bash
-mdtypst compile engagement-letter.md "~/Desktop/{{today}}-{{case}}.pdf"
+mdtypst compile engagement-letter.md "~/Desktop/{{today-iso}}-{{case}}.pdf"
 #   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
 #   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
 ```
 
+`{{today-iso}}` is recommended over `{{today}}` for this specific purpose — an
+ISO-prefixed filename sorts chronologically; a `{{today}}`-prefixed one does
+not (see the `{{today-iso}}` note above).
+
 This exists so a value collected only through the interactive form (never
 passed as `--var`, which lands in shell history) can still name the output
-file. Order of operations matters: the template is resolved and the driver is
-written first, THEN variables are collected (prompting on a TTY), THEN the
-output path is built from those values, and only THEN is the `.pdf` extension
-validated — against the final, substituted path, so `out/{{case}}.pdf` is
-accepted (it does end in `.pdf`) while a bad final extension is still
-rejected. A leading `~` in the output path is expanded by mdtypst itself
-(`templateref.ExpandHome`), since quoting the whole path to protect the
-`{{`/`}}` from the shell also prevents the shell's own `~` expansion.
+file. Order of operations: the `.pdf` extension is checked FIRST against the
+raw output-path argument, before the template is resolved, the driver is
+written, or variables are collected — so an obviously-wrong extension
+(`out.txt`) fails instantly instead of only after the interactive
+variable-collection form. Only then are variables collected (prompting on a
+TTY) and the output path built from those values, followed by a second,
+redundant extension check against the final, substituted path — so
+`out/{{case}}.pdf` is accepted (it does end in `.pdf`) while a bad final
+extension is still rejected. The two checks always agree because `Slug`
+never introduces a `.` or `/` into a substituted value, so the position of
+the last `.` in the template is invariant under substitution. A leading `~`
+in the output path is expanded by mdtypst itself (`templateref.ExpandHome`),
+since quoting the whole path to protect the `{{`/`}}` from the shell also
+prevents the shell's own `~` expansion.
 
 Each substituted value is **slugged** before being spliced into the path
 (`internal/vars.Slug`), which is a stricter, filesystem-safety-oriented
@@ -272,9 +292,10 @@ Two error cases are deliberately stricter here than in-document substitution:
   `cannot build output path: variable "case" is empty` rather than silently
   truncating the filename.
 
-`{{today}}` works in the output path exactly like any other variable, subject
-to the same existing rule that governs it everywhere else: it is only
-injected when the document declares at least one `vars:` entry.
+`{{today}}` and `{{today-iso}}` work in the output path exactly like any
+other variable, subject to the same existing rule that governs them
+everywhere else: each is only injected when the document declares at least
+one `vars:` entry.
 
 ### First-Run Package Install
 
