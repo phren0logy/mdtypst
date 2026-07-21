@@ -1,0 +1,171 @@
+// Package vars implements fillable {{name}} template variables for mdtypst
+// documents: parsing their declarations out of YAML frontmatter, collecting
+// values from the user, and reporting mismatches between the two.
+package vars
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/phren0logy/mdtypst/internal/frontmatter"
+	"gopkg.in/yaml.v3"
+)
+
+// Today is the reserved variable name filled in with the current date.
+const Today = "today"
+
+// Var is one declared template variable.
+type Var struct {
+	Name    string
+	Prompt  string // form label; defaults to Name
+	Default string // pre-filled form value; may be empty
+}
+
+var nameRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// scalar decodes any YAML scalar (string, int, bool) as its raw text, so an
+// unquoted `default: 750` does not fail against a string field.
+type scalar string
+
+func (s *scalar) UnmarshalYAML(n *yaml.Node) error {
+	*s = scalar(n.Value)
+	return nil
+}
+
+type rawVar struct {
+	Name    scalar `yaml:"name"`
+	Prompt  scalar `yaml:"prompt"`
+	Default scalar `yaml:"default"`
+}
+
+// Declared parses the frontmatter `vars:` block. A document with no
+// frontmatter, or no vars: key, yields (nil, nil).
+func Declared(mdPath string) ([]Var, error) {
+	block, err := frontmatter.Block(mdPath)
+	if err != nil || block == "" {
+		return nil, err
+	}
+	var doc struct {
+		Vars []rawVar `yaml:"vars"`
+	}
+	if err := yaml.Unmarshal([]byte(block), &doc); err != nil {
+		return nil, fmt.Errorf("parsing frontmatter of %s: %w", mdPath, err)
+	}
+	if len(doc.Vars) == 0 {
+		return nil, nil
+	}
+	out := make([]Var, 0, len(doc.Vars))
+	for i, rv := range doc.Vars {
+		v := Var{Name: string(rv.Name), Prompt: string(rv.Prompt), Default: string(rv.Default)}
+		if v.Name == "" {
+			return nil, fmt.Errorf("vars[%d]: name is required", i)
+		}
+		if !nameRE.MatchString(v.Name) {
+			return nil, fmt.Errorf("vars[%d]: invalid name %q (allowed: letters, digits, underscore, hyphen)", i, v.Name)
+		}
+		if v.Prompt == "" {
+			v.Prompt = v.Name
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// placeholderRE matches a {{name}} placeholder. It must stay in sync with the
+// regex the driver uses for substitution.
+var placeholderRE = regexp.MustCompile(`\{\{([A-Za-z0-9_-]+)\}\}`)
+
+// Unresolved reports placeholders used in the document but not declared, and
+// names declared but never used. Both lists are sorted and de-duplicated. The
+// reserved Today variable is never reported as undeclared.
+func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err error) {
+	// Read the whole raw file, not just the body: placeholders inside
+	// frontmatter scalar values (e.g. title: "Letter — {{case}}") are also
+	// substituted by the driver, so they must be scanned for here too.
+	b, err := os.ReadFile(mdPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	declared := make(map[string]bool, len(decls))
+	for _, v := range decls {
+		declared[v.Name] = true
+	}
+	used := map[string]bool{}
+	for _, m := range placeholderRE.FindAllStringSubmatch(string(b), -1) {
+		used[m[1]] = true
+	}
+	for n := range used {
+		if !declared[n] && n != Today {
+			undeclared = append(undeclared, n)
+		}
+	}
+	for n := range declared {
+		if !used[n] {
+			unused = append(unused, n)
+		}
+	}
+	sort.Strings(undeclared)
+	sort.Strings(unused)
+	return undeclared, unused, nil
+}
+
+// singleQuotedScalarRE matches a single-quoted YAML scalar — an opening `'`,
+// a run of non-quote characters containing at least one {{placeholder}}, and
+// a closing `'` — anywhere on a line. Scanning for the quote PAIR (rather
+// than only checking what follows a line's first colon) is what catches a
+// single-quoted sequence entry (`- 'Letter for {{case}}'`, no colon at all)
+// and a single-quoted scalar nested inside a flow mapping on the same line as
+// its outer key (`letterhead: { name: 'Law Offices of {{case}}' }`). It also
+// naturally avoids false positives: a double-quoted scalar containing a
+// single apostrophe (`title: "Smith's Estate {{case}}"`) has only one `'` on
+// the line, so no pair — and hence no match — is found.
+var singleQuotedScalarRE = regexp.MustCompile(`'[^'\n]*\{\{[A-Za-z0-9_-]+\}\}[^'\n]*'`)
+
+// doubleQuotedSpanRE matches a double-quoted YAML scalar span on a single
+// line — an opening `"` up to the next `"` on the same line. SingleQuoted
+// strips these spans out of each line before applying singleQuotedScalarRE,
+// because two apostrophes inside a double-quoted value (e.g.
+// `title: "O'Brien {{case}} and D'Angelo"`) otherwise read as a
+// single-quote PAIR containing a placeholder — a false positive, since the
+// value is correctly double-quoted and needs no warning at all.
+var doubleQuotedSpanRE = regexp.MustCompile(`"[^"\n]*"`)
+
+// SingleQuoted reports placeholders that appear inside a single-quoted
+// frontmatter scalar, e.g. `title: 'Letter — {{case}}'`. The driver's
+// yaml-escape is correct only inside a DOUBLE-quoted YAML scalar — in a
+// single-quoted scalar `\"` is literal text, not an escape — so a value
+// containing a backslash or double quote is silently corrupted there. This
+// is a heuristic line scan, not a YAML parser: for each line, double-quoted
+// spans are stripped first (see doubleQuotedSpanRE), then what remains is
+// scanned for a single-quote pair with a {{placeholder}} inside it (plain
+// scalars, sequence entries, and same-line flow mappings alike). It does not
+// attempt to handle multi-line, folded, or otherwise exotic YAML scalar
+// shapes that span more than one line. The returned names are sorted and
+// de-duplicated.
+func SingleQuoted(mdPath string) ([]string, error) {
+	block, err := frontmatter.Block(mdPath)
+	if err != nil || block == "" {
+		return nil, err
+	}
+	found := map[string]bool{}
+	for _, line := range strings.Split(block, "\n") {
+		stripped := doubleQuotedSpanRE.ReplaceAllString(line, "")
+		for _, scalar := range singleQuotedScalarRE.FindAllString(stripped, -1) {
+			for _, m := range placeholderRE.FindAllStringSubmatch(scalar, -1) {
+				found[m[1]] = true
+			}
+		}
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(found))
+	for n := range found {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out, nil
+}

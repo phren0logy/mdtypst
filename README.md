@@ -224,6 +224,76 @@ Your Markdown content here…
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
 
+## Template variables
+
+Declare fillable variables in frontmatter and reference them as `{{name}}`:
+
+```yaml
+---
+title: "Engagement Letter — {{case}}"
+vars:
+  - name: case
+    prompt: "Re: (case caption)"
+  - name: rate
+    default: "750"
+---
+
+Re: {{case}}
+
+My rate is ${{rate}} per hour.
+```
+
+```bash
+mdtypst compile letter.md letter.pdf
+```
+
+You are prompted for each value, then the filled PDF is written. Values are
+never saved to disk — only the PDF is.
+
+| Flag | Effect |
+|------|--------|
+| `--var name=value` | Pre-fill or skip one prompt (repeatable). Note: lands in shell history. |
+| `--no-input` | Skip the form; use declared defaults and leave the rest blank. |
+
+`{{today}}` is always available (`July 20, 2026`) without being declared, but
+only in documents that declare at least one `vars:` entry — a document with no
+`vars:` block leaves a literal `{{today}}` untouched.
+
+Leaving a form field empty keeps the declared default rather than blanking it;
+the only way to force a blank value for a variable with a `default:` is
+`--var name=`.
+
+A few rules worth knowing:
+
+- **Blank values become a fill-in-by-hand underline** in the PDF, so you can
+  generate a letter and pen in the last details.
+- **Values are literal text.** `Smith *v.* Jones` renders with visible
+  asterisks rather than italics.
+- **Double-quote frontmatter placeholders** — `title: "{{case}}"`, not
+  `title: {{case}}` and not single-quoted `title: '{{case}}'`. This is what
+  keeps a caption like `In re: Estate` from breaking the YAML; single quotes
+  look like they'd work but corrupt the value instead (see Known limitations).
+- **An undeclared `{{foo}}`** is left in the document as-is, with a warning.
+
+Known limitations:
+
+- **Placeholders inside code spans and fenced code blocks are not supported.**
+  Substitution happens before Markdown is parsed, so a value there is still
+  Markdown-escaped and its backslashes become visible.
+- **`|` and `&` are not escaped.** A value containing `|` inside a table row
+  will split the cell; a value containing `&amp;` decodes to `&`.
+- **List markers are not escaped.** A value beginning `- ` or `1. ` at the
+  start of a line becomes a Markdown bullet or numbered-list item instead of
+  literal text.
+- **Single-quoted frontmatter scalars are not escaped correctly.** Values are
+  escaped for a *double*-quoted YAML scalar; inside single quotes
+  (`title: '{{case}}'`) that escaping is wrong and can silently corrupt a
+  value containing `"` or `\`. `mdtypst` warns on this for plain scalars,
+  single-quoted list items (`- '...{{case}}...'`), and single-quoted scalars
+  nested in a same-line flow mapping (`{ name: '...{{case}}...' }`) — but the
+  detector is a heuristic line scan, not a YAML parser, so it cannot see a
+  folded or multi-line single-quoted scalar. Always prefer double quotes.
+
 ## Citations
 
 Use `bibliography:` frontmatter to point at a `.bib` file, then inline citations in the Markdown body with raw-typst comments:

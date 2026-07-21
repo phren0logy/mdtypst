@@ -78,6 +78,9 @@ func TestPreviewWritesDriverAndRunsTinymist(t *testing.T) {
 		t.Fatalf("tinymist was not invoked: %v", err)
 	}
 	got := strings.TrimSpace(string(b))
+	// doc.md has no frontmatter, so it declares no variables: per the vars
+	// package's rule, the generated {{today}} value is withheld entirely and
+	// the argv is fully deterministic — no date, no flakiness, exact compare.
 	want := "preview --root " + dir + " --input mdfile=doc.md " + drv + " --open"
 	if got != want {
 		t.Errorf("tinymist argv = %q\nwant %q", got, want)

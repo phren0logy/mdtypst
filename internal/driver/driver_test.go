@@ -91,3 +91,83 @@ func TestPath(t *testing.T) {
 		t.Errorf("Path = %q", got)
 	}
 }
+
+func TestRenderIncludesSubstitutionMachinery(t *testing.T) {
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	for _, want := range []string{
+		`.filter(kv => kv.at(0).starts-with("var:"))`,
+		`#let md-escape(s)`,
+		`#let yaml-escape(s)`,
+		`#let blank-rule`,
+		`#let fill(text, blank, esc)`,
+		`#let split-fill(src)`,
+		`split-fill(read(sys.inputs.at("mdfile", default: "doc.md")))`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("driver missing %q\n---\n%s", want, got)
+		}
+	}
+}
+
+func TestRenderYamlEscapeHandlesControlChars(t *testing.T) {
+	// A newline in a substituted value must not be allowed to break a quoted
+	// YAML scalar. yaml-escape must turn \n, \r, \t into their YAML
+	// double-quoted escape sequences, in addition to backslash and quote.
+	//
+	// The ORDER of the passes is the load-bearing property, so it is asserted
+	// as one contiguous chain rather than five independent substrings:
+	// backslash first, then quote, then the control characters. Escaping the
+	// controls first leaves a literal \n in the value (the backslash pass would
+	// then double the backslash it just introduced); escaping the quote first
+	// produces \\" and terminates the YAML scalar early.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	want := "s.replace(\"\\\\\", \"\\\\\\\\\")\n" +
+		"    .replace(\"\\\"\", \"\\\\\\\"\")\n" +
+		"    .replace(\"\\n\", \"\\\\n\")\n" +
+		"    .replace(\"\\r\", \"\\\\r\")\n" +
+		"    .replace(\"\\t\", \"\\\\t\")"
+	if !strings.Contains(got, want) {
+		t.Errorf("yaml-escape chain wrong or out of order; want:\n%s\ngot:\n%s", want, got)
+	}
+}
+
+func TestRenderSplitFillRegexMatchesCmarkerFenceRules(t *testing.T) {
+	// The split-fill regex must accept exactly the fence shapes cmarker 0.1.8
+	// accepts (measured empirically; see TestSplitFillAgreesWithCmarker for the
+	// end-to-end check). Each piece is load-bearing:
+	//   ^---[ \t]*\r?\n     opening fence may carry trailing spaces/tabs, which
+	//                       are invisible in an editor — anchoring on ^---\r?\n
+	//                       silently sent the whole file down the Markdown-escape
+	//                       path while cmarker still parsed the YAML.
+	//   [ \t]*[^ \t\r\n]    the next line must have a non-whitespace character,
+	//                       but may be indented. Typst's regex engine has no
+	//                       look-around, so this stands in for a lookahead.
+	//   \r?\n---[ \t]*\r?\n closing fence at the start of a line, trailing
+	//                       spaces/tabs only, and a newline is required.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	if !strings.Contains(got, `regex("(?s)^---[ \t]*\r?\n[ \t]*[^ \t\r\n].*?\r?\n---[ \t]*\r?\n")`) {
+		t.Errorf("split-fill regex does not match cmarker's fence rules:\n%s", got)
+	}
+}
+
+func TestRenderChainIsParenthesized(t *testing.T) {
+	// A #let method chain broken across lines must be wrapped in parens, or the
+	// expression ends at the newline and the chain renders as literal text.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	if !strings.Contains(got, "#let mdvars = (\n") {
+		t.Errorf("mdvars chain must be parenthesized, got:\n%s", got)
+	}
+}
+
+func TestRenderIsIdenticalAcrossDocuments(t *testing.T) {
+	// The driver carries no case data: only the mdfile default differs.
+	a := Render("@local/mdtypst:0.1.0", "doc.md")
+	b := Render("@local/mdtypst:0.1.0", "doc.md")
+	if a != b {
+		t.Error("Render is not deterministic")
+	}
+	c := Render("@local/mdtypst:0.1.0", "other.md")
+	if strings.Replace(c, `"other.md"`, `"doc.md"`, 1) != a {
+		t.Error("drivers differ by more than the mdfile default")
+	}
+}
