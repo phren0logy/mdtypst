@@ -222,6 +222,60 @@ Known limitations:
   line) is correctly treated as having no frontmatter. Real frontmatter always
   has a key on the line immediately after the opening fence.
 
+#### Output-Path Placeholders
+
+`compile` and `watch` also accept `{{name}}` placeholders in the output path
+itself (`preview` has no output path, so this does not apply there):
+
+```bash
+mdtypst compile engagement-letter.md "~/Desktop/{{today}}-{{case}}.pdf"
+#   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
+#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
+```
+
+This exists so a value collected only through the interactive form (never
+passed as `--var`, which lands in shell history) can still name the output
+file. Order of operations matters: the template is resolved and the driver is
+written first, THEN variables are collected (prompting on a TTY), THEN the
+output path is built from those values, and only THEN is the `.pdf` extension
+validated — against the final, substituted path, so `out/{{case}}.pdf` is
+accepted (it does end in `.pdf`) while a bad final extension is still
+rejected. A leading `~` in the output path is expanded by mdtypst itself
+(`templateref.ExpandHome`), since quoting the whole path to protect the
+`{{`/`}}` from the shell also prevents the shell's own `~` expansion.
+
+Each substituted value is **slugged** before being spliced into the path
+(`internal/vars.Slug`), which is a stricter, filesystem-safety-oriented
+transform than the body/frontmatter substitution rules above:
+
+- Every character that is not ASCII alphanumeric, a space, a hyphen, or an
+  underscore is removed. This drops `'`, `,`, `:`, `.`, `/`, and `\` — so a
+  value cannot introduce a path separator or a `..`/`.` traversal segment; a
+  case caption of `../../etc/passwd` slugs to `etcpasswd`, not a directory
+  escape.
+- Runs of whitespace become a single hyphen.
+- Runs of hyphens collapse to one, and leading/trailing hyphens are trimmed.
+- **Case is preserved** — this is not a lowercasing slugify.
+- Non-ASCII letters (`é`, `日本`, …) are removed rather than transliterated.
+
+Worked example: `In re: Estate of O'Brien, No. 24CV-1138` becomes
+`In-re-Estate-of-OBrien-No-24CV-1138`.
+
+Two error cases are deliberately stricter here than in-document substitution:
+
+- **An undeclared `{{foo}}` in the output path is always an error** (naming
+  it and listing the declared names), unlike in the document body where it is
+  left literal with a warning — a literal `{{foo}}` surviving into a filename
+  is never intentional.
+- **A value that is empty, or that slugs to empty** (e.g. `...`, which
+  contains no character `Slug` keeps), fails the command with
+  `cannot build output path: variable "case" is empty` rather than silently
+  truncating the filename.
+
+`{{today}}` works in the output path exactly like any other variable, subject
+to the same existing rule that governs it everywhere else: it is only
+injected when the document declares at least one `vars:` entry.
+
 ### First-Run Package Install
 
 `main.go` calls `pkgcache.Ensure()` before any subcommand runs. This installs the files from `templates/` (embedded via `go:embed`) only when the package is missing (i.e., `typst.toml` does not yet exist in the target directory). It is a no-op when already installed, so user edits to installed files are not clobbered. The target directory is:
