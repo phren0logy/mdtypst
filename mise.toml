@@ -1,0 +1,39 @@
+# Task runner for mdtypst. Run `mise tasks` to list, `mise run <task>` to invoke.
+#
+# No [tools] section on purpose: the repo builds fine on whatever Go you have
+# (go.mod sets the floor). Add one if you later want the toolchain pinned —
+# note that it makes mise download and manage its own Go.
+
+[tasks.build]
+description = "Build all packages"
+run = "go build ./..."
+
+[tasks.test]
+description = "Run the full test suite"
+run = "go test ./..."
+
+[tasks.install]
+description = "Install mdtypst to GOBIN — run after any code change"
+run = "go install ."
+
+# Compiles from source, so it can never use a stale installed binary. Slower by
+# about a second; that is the price of a document that always matches the code.
+# Prefer this over `mdtypst compile` for anything you intend to send.
+[tasks.compile]
+description = "Compile a document from source: mise run compile <doc.md> <out.pdf>"
+run = "go run . compile"
+
+# Compile the engagement letter. The output folder is the first argument and
+# defaults to ~/Desktop; the filename is built from the date and case caption,
+# which you type at the prompt — so the caption never lands in shell history.
+#
+# The {% raw %} block stops mise's own Tera templating from eating {{case}}
+# before mdtypst ever sees it.
+[tasks.letter]
+description = "Compile the engagement letter: mise run letter [output-folder]"
+usage = 'arg "[folder]" help="Output folder" default="~/Desktop"'
+run = '''
+folder="${usage_folder/#\~/$HOME}"
+mkdir -p "$folder"
+exec go run . compile letters/engagement-letter.md {% raw %}"$folder/{{today-iso}}-{{case}}.pdf"{% endraw %}
+'''
