@@ -103,6 +103,108 @@ func TestCollectOverriddenTodayEmptyStaysEmpty(t *testing.T) {
 	}
 }
 
+func TestCollectNonInteractiveErrorsOnMissingRequired(t *testing.T) {
+	decls := []Var{{Name: "attorney", Prompt: "Retaining attorney", Required: true}}
+	_, err := Collect(decls, nil, false, testNow)
+	if err == nil {
+		t.Fatal("want an error for a missing required variable, got nil")
+	}
+	if !strings.Contains(err.Error(), "attorney") {
+		t.Errorf("err = %v, want it to name 'attorney'", err)
+	}
+}
+
+func TestCollectRequiredSatisfiedByDefault(t *testing.T) {
+	decls := []Var{{Name: "attorney", Required: true, Default: "Jane Doe"}}
+	got, err := Collect(decls, nil, false, testNow)
+	if err != nil {
+		t.Fatalf("required var with a non-empty default must not error: %v", err)
+	}
+	if got["attorney"] != "Jane Doe" {
+		t.Errorf("attorney = %q, want the declared default", got["attorney"])
+	}
+}
+
+func TestCollectRequiredSatisfiedByOverride(t *testing.T) {
+	decls := []Var{{Name: "attorney", Required: true}}
+	got, err := Collect(decls, map[string]string{"attorney": "Jane Doe"}, false, testNow)
+	if err != nil {
+		t.Fatalf("required var satisfied by --var override must not error: %v", err)
+	}
+	if got["attorney"] != "Jane Doe" {
+		t.Errorf("attorney = %q, want the override", got["attorney"])
+	}
+}
+
+func TestCollectExplicitEmptyOverrideOnRequiredIsError(t *testing.T) {
+	// The user asked for it to be required, so an explicit --var attorney=
+	// must not silently pass an empty value through.
+	decls := []Var{{Name: "attorney", Required: true, Default: "Jane Doe"}}
+	_, err := Collect(decls, map[string]string{"attorney": ""}, false, testNow)
+	if err == nil {
+		t.Fatal("want an error for an explicit empty override on a required variable, got nil")
+	}
+	if !strings.Contains(err.Error(), "attorney") {
+		t.Errorf("err = %v, want it to name 'attorney'", err)
+	}
+}
+
+func TestCollectMissingRequiredListsAllNamesSorted(t *testing.T) {
+	decls := []Var{
+		{Name: "zebra", Required: true},
+		{Name: "apple", Required: true},
+		{Name: "optional"},
+	}
+	_, err := Collect(decls, nil, false, testNow)
+	if err == nil {
+		t.Fatal("want an error, got nil")
+	}
+	wantMsg := "missing required variable(s): apple, zebra"
+	if err.Error() != wantMsg {
+		t.Errorf("err = %q, want %q", err.Error(), wantMsg)
+	}
+}
+
+func TestCollectNonRequiredMissingIsNotAnError(t *testing.T) {
+	decls := []Var{{Name: "case"}} // not required
+	_, err := Collect(decls, nil, false, testNow)
+	if err != nil {
+		t.Errorf("err = %v, want nil (an unrequired blank variable is fine)", err)
+	}
+}
+
+// TestRequiredValidator* pin the behavior of the Huh per-field Validate
+// function wired up in Collect's interactive form, following the same
+// pattern as the Title field in cmd/init.go. The validator itself is
+// exercised directly rather than through huh.NewForm().Run(), since driving
+// an actual TUI form headlessly isn't practical in this test suite.
+func TestRequiredValidatorRejectsEmptyWithNoDefault(t *testing.T) {
+	fn := requiredValidator(Var{Name: "attorney", Prompt: "Retaining attorney", Required: true})
+	err := fn("")
+	if err == nil {
+		t.Fatal("want an error for an empty answer with no default, got nil")
+	}
+	if !strings.Contains(err.Error(), "Retaining attorney") {
+		t.Errorf("err = %v, want it to name the prompt 'Retaining attorney'", err)
+	}
+}
+
+func TestRequiredValidatorAllowsBlankWhenDefaultPresent(t *testing.T) {
+	// Leaving the field blank keeps the declared default (see Collect's merge
+	// logic), so this must not be rejected.
+	fn := requiredValidator(Var{Name: "rate", Prompt: "Rate", Required: true, Default: "750"})
+	if err := fn(""); err != nil {
+		t.Errorf("err = %v, want nil (blank keeps the default)", err)
+	}
+}
+
+func TestRequiredValidatorAllowsNonEmptyAnswer(t *testing.T) {
+	fn := requiredValidator(Var{Name: "attorney", Prompt: "Attorney", Required: true})
+	if err := fn("Jane Doe"); err != nil {
+		t.Errorf("err = %v, want nil", err)
+	}
+}
+
 func TestValidateOverridesAcceptsDeclaredAndToday(t *testing.T) {
 	decls := []Var{{Name: "case"}}
 	err := ValidateOverrides(decls, map[string]string{"case": "x", Today: "y"})

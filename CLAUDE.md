@@ -150,6 +150,21 @@ declares or overrides `today`. A document with no `vars:` block at all has
 opted out of templating entirely, so `{{today}}` there is left untouched — an
 explicit `--var today=...` still overrides it regardless.
 
+A `vars:` entry may set `required: true` (also accepts `"true"`, `yes`, `on`,
+and their `false`/`no`/`off` counterparts, case-insensitively; anything else is
+a compile-time error naming the offending variable). A required variable must
+resolve to a non-empty value — from a non-empty `default:`, a non-empty
+`--var name=value`, or a non-empty interactive answer — or `compile`/`watch`/
+`preview` fail with `missing required variable(s): <name>[, <name>...]` before
+invoking typst, so no PDF is produced. On a TTY, the form refuses to submit a
+blank answer for a required field that has no default (Huh's per-field
+`Validate`, naming the field's prompt); a blank answer is still accepted when
+a non-empty `default:` is set, since blank there keeps the default rather than
+forcing an empty value. An explicit `--var name=` (an empty override) on a
+required variable is always an error, in both interactive and non-interactive
+runs — the author asked for it to be required, so an explicitly blank
+override does not get to bypass that.
+
 Values reach Typst as `--input var:<name>=<value>` and are substituted by the
 generated driver, so **no case data is written to disk** — only the PDF. Note
 that `--var` values do land in shell history; the interactive form is the
@@ -169,6 +184,18 @@ Substitution rules:
 - **A blank value** renders an underline rule in the body (fill it in by hand)
   and an empty string in frontmatter.
 - **An undeclared `{{foo}}`** is left in the document untouched, with a warning.
+- **A declared variable never referenced anywhere in the document** triggers a
+  "declared but never used" warning — but "used" is not limited to a
+  `{{name}}` placeholder. A document may consume a value another way, e.g.
+  reading `sys.inputs` directly inside a raw-typst block, so a variable also
+  counts as used when its bare name appears anywhere in the document body as
+  a whole word (matched at `\b` word boundaries, so a variable named `rate`
+  is not falsely "used" merely because the word `corporate` appears
+  somewhere). This is a heuristic substring/word-boundary scan, not a Typst
+  parser, and it deliberately excludes the frontmatter's own `vars:`
+  declaration block from the scan — otherwise every variable's name would
+  trivially match its own `- name: ...` line and the warning would never
+  fire.
 
 Known limitations:
 
@@ -250,7 +277,7 @@ YAML frontmatter, **kebab-case** keys:
 | `bibliography` | path | `.bib` file → `#bibliography(style: "chicago-notes")` |
 | `signature` | map | `{ name, credentials: [...] }` → appended signature block |
 | `appendix` | path | Text file → appended as an appendix |
-| `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value). Consumed by the CLI, never passed to the template. |
+| `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value), `required` (bool, default `false` — must resolve to a non-empty value). Consumed by the CLI, never passed to the template. |
 
 Unknown keys are absorbed by the template's `..rest` sink and ignored.
 
