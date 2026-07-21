@@ -413,6 +413,50 @@ Re: {{case}}
 	}
 }
 
+// TestSingleQuotedIgnoresDoubleQuotedApostrophes pins the false-positive fix:
+// two apostrophes inside a double-quoted value (a legal case caption like
+// "O'Brien ... D'Angelo") must not be mistaken for a single-quoted scalar
+// pair, even though a placeholder sits between them.
+func TestSingleQuotedIgnoresDoubleQuotedApostrophes(t *testing.T) {
+	md := writeMD(t, `---
+title: "O'Brien {{case}} and D'Angelo"
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+}
+
+// TestSingleQuotedFlagsMixedLineWithApostrophes pins that stripping
+// double-quoted spans does not blind the scan to a genuine single-quoted
+// placeholder elsewhere on the same line, even when a double-quoted value
+// containing apostrophes sits right next to it.
+func TestSingleQuotedFlagsMixedLineWithApostrophes(t *testing.T) {
+	md := writeMD(t, `---
+letterhead: { name: 'Law Offices for {{case}}', note: "O'Brien and D'Angelo" }
+vars:
+  - name: case
+---
+
+Re: {{case}}
+`)
+	got, err := SingleQuoted(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "case" {
+		t.Errorf("got %v, want [case]", got)
+	}
+}
+
 func TestUnresolvedScansFrontmatterUsed(t *testing.T) {
 	md := writeMD(t, `---
 title: "Letter — {{fmused}}"
