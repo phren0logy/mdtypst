@@ -1,7 +1,11 @@
 package frontmatter
 
-import "strings"
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestTemplateFrom(t *testing.T) {
 	cases := []struct{ in, want string }{
@@ -19,5 +23,69 @@ func TestTemplateFrom(t *testing.T) {
 		if got != c.want {
 			t.Errorf("templateFrom(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestBlockExtractsYAML(t *testing.T) {
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	body := "---\ntitle: \"Hi\"\nvars:\n  - name: case\n---\n\n# Heading\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Block(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "title: \"Hi\"\nvars:\n  - name: case\n"
+	if got != want {
+		t.Errorf("Block() = %q\nwant %q", got, want)
+	}
+}
+
+func TestBlockNoFrontmatter(t *testing.T) {
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	if err := os.WriteFile(md, []byte("# Just a heading\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Block(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
+		t.Errorf("Block() = %q, want \"\"", got)
+	}
+}
+
+func TestBlockUnterminatedFenceIsNotFrontmatter(t *testing.T) {
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	if err := os.WriteFile(md, []byte("---\ntitle: \"Hi\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Block(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
+		t.Errorf("Block() = %q, want \"\" for an unterminated fence", got)
+	}
+}
+
+func TestBlockHandlesLongLine(t *testing.T) {
+	// bufio.Scanner's default 64 KB token limit would silently fail here.
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	long := strings.Repeat("x", 100_000)
+	if err := os.WriteFile(md, []byte("---\ntitle: \""+long+"\"\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Block(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, long) {
+		t.Errorf("Block() truncated a %d-byte line", len(long))
 	}
 }
