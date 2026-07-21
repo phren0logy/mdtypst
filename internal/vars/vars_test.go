@@ -3,6 +3,7 @@ package vars
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -140,5 +141,94 @@ func TestUnresolvedCleanDocument(t *testing.T) {
 	}
 	if len(undeclared) != 0 || len(unused) != 0 {
 		t.Errorf("undeclared = %v, unused = %v; want both empty", undeclared, unused)
+	}
+}
+
+// TestUnresolvedSortsMultipleNames pins the "both lists are sorted"
+// contract from Unresolved's doc comment. Every other case in this file
+// yields single-element slices, where sort.Strings and a reverse sort are
+// indistinguishable; this test uses two-or-more names introduced in
+// non-alphabetical order in both directions so only a true ascending sort
+// passes.
+func TestUnresolvedSortsMultipleNames(t *testing.T) {
+	md := writeMD(t, `---
+vars:
+  - name: zebra
+  - name: apple
+---
+
+Uses {{zulu}} and {{beta}} but declares neither.
+`)
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantUndeclared := []string{"beta", "zulu"}
+	wantUnused := []string{"apple", "zebra"}
+	if !slices.Equal(undeclared, wantUndeclared) {
+		t.Errorf("undeclared = %v, want %v (sorted)", undeclared, wantUndeclared)
+	}
+	if !slices.Equal(unused, wantUnused) {
+		t.Errorf("unused = %v, want %v (sorted)", unused, wantUnused)
+	}
+}
+
+// TestUnresolvedScansFrontmatterUndeclared pins that Unresolved scans the
+// whole raw file, including frontmatter scalar values, not just the body.
+// This is intentional: placeholders inside frontmatter (e.g. a quoted
+// title) are substituted too, so a placeholder used only there must still
+// be reported as undeclared.
+func TestUnresolvedScansFrontmatterUndeclared(t *testing.T) {
+	md := writeMD(t, `---
+title: "Letter — {{fmonly}}"
+---
+
+No placeholders in the body.
+`)
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(undeclared) != 1 || undeclared[0] != "fmonly" {
+		t.Errorf("undeclared = %v, want [fmonly]", undeclared)
+	}
+	if len(unused) != 0 {
+		t.Errorf("unused = %v, want empty", unused)
+	}
+}
+
+// TestUnresolvedScansFrontmatterUsed is the mirror case: a declared name
+// used only inside a frontmatter scalar (never in the body) must count as
+// used, not unused.
+func TestUnresolvedScansFrontmatterUsed(t *testing.T) {
+	md := writeMD(t, `---
+title: "Letter — {{fmused}}"
+vars:
+  - name: fmused
+---
+
+No placeholders in the body.
+`)
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(undeclared) != 0 {
+		t.Errorf("undeclared = %v, want empty", undeclared)
+	}
+	if len(unused) != 0 {
+		t.Errorf("unused = %v, want empty (fmused is used in frontmatter)", unused)
 	}
 }

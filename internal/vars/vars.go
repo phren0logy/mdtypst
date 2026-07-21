@@ -81,6 +81,9 @@ var placeholderRE = regexp.MustCompile(`\{\{([A-Za-z0-9_-]+)\}\}`)
 // names declared but never used. Both lists are sorted and de-duplicated. The
 // reserved Today variable is never reported as undeclared.
 func Unresolved(mdPath string, decls []Var) (undeclared, unused []string, err error) {
+	// Read the whole raw file, not just the body: placeholders inside
+	// frontmatter scalar values (e.g. title: "Letter — {{case}}") are also
+	// substituted by the driver, so they must be scanned for here too.
 	b, err := os.ReadFile(mdPath)
 	if err != nil {
 		return nil, nil, err
