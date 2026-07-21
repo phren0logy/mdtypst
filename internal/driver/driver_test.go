@@ -109,6 +109,35 @@ func TestRenderIncludesSubstitutionMachinery(t *testing.T) {
 	}
 }
 
+func TestRenderYamlEscapeHandlesControlChars(t *testing.T) {
+	// A newline in a substituted value must not be allowed to break a quoted
+	// YAML scalar. yaml-escape must turn \n, \r, \t into their YAML
+	// double-quoted escape sequences, in addition to backslash and quote.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	for _, want := range []string{
+		`.replace("\\", "\\\\")`,
+		`.replace("\"", "\\\"")`,
+		`.replace("\n", "\\n")`,
+		`.replace("\r", "\\r")`,
+		`.replace("\t", "\\t")`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("yaml-escape missing %q\n---\n%s", want, got)
+		}
+	}
+}
+
+func TestRenderSplitFillRequiresNonBlankLineAfterFence(t *testing.T) {
+	// A document opening with a thematic break (---\n\n...) must not be
+	// mis-detected as YAML frontmatter. Typst's regex engine has no
+	// look-around, so this is enforced with a leading [^\r\n] character class
+	// right after the opening fence instead of a negative lookahead.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	if !strings.Contains(got, `regex("(?s)^---\r?\n[^\r\n].*?\r?\n---[ \t]*\r?\n")`) {
+		t.Errorf("split-fill regex missing non-blank-line guard after opening fence:\n%s", got)
+	}
+}
+
 func TestRenderChainIsParenthesized(t *testing.T) {
 	// A #let method chain broken across lines must be wrapped in parens, or the
 	// expression ends at the newline and the chain renders as literal text.

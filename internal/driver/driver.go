@@ -31,7 +31,15 @@ var tmpl = template.Must(template.New("driver").Parse(
 // The substitution target is two languages: YAML above the frontmatter fence,
 // Markdown below it. Each half gets its own escaping and its own blank value.
 #let md-escape(s) = s.replace(regex("([\\\\*_\u{60}\\[\\]<>#])"), m => "\\" + m.text)
-#let yaml-escape(s) = s.replace("\\", "\\\\").replace("\"", "\\\"")
+// Order matters: backslash first, then quote, then control characters — so the
+// backslashes introduced for \n/\r/\t are not themselves re-escaped.
+#let yaml-escape(s) = (
+  s.replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\n", "\\n")
+    .replace("\r", "\\r")
+    .replace("\t", "\\t")
+)
 #let blank-rule = "<!--raw-typst #box(width: 1.5in, height: 0.75em, stroke: (bottom: 0.6pt)) -->"
 
 #let fill(text, blank, esc) = text.replace(
@@ -44,8 +52,12 @@ var tmpl = template.Must(template.New("driver").Parse(
   },
 )
 
+// The opening fence must be immediately followed by a non-blank line — real
+// YAML frontmatter always has one, a thematic break (---\n\n...) does not.
+// Typst's regex engine has no look-around support, so this is enforced with a
+// leading [^\r\n] instead of a zero-width negative lookahead.
 #let split-fill(src) = {
-  let m = src.match(regex("(?s)^---\r?\n.*?\r?\n---[ \t]*\r?\n"))
+  let m = src.match(regex("(?s)^---\r?\n[^\r\n].*?\r?\n---[ \t]*\r?\n"))
   if m == none { fill(src, blank-rule, md-escape) }
   else { fill(m.text, "", yaml-escape) + fill(src.slice(m.end), blank-rule, md-escape) }
 }
