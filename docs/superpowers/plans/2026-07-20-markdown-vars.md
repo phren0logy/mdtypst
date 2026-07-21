@@ -1593,6 +1593,18 @@ Substitution rules:
 - **A blank value** renders an underline rule in the body (fill it in by hand)
   and an empty string in frontmatter.
 - **An undeclared `{{foo}}`** is left in the document untouched, with a warning.
+
+Known limitations:
+
+- **Placeholders inside code spans and fenced code blocks are not supported.**
+  Substitution happens before Markdown is parsed, so a value there is still
+  Markdown-escaped and its backslashes become visible: `C:\Users\a*b` renders
+  inside a fence as `C:\\Users\\a\*b`.
+- **`|` and `&` are not escaped.** A value containing `|` inside a table row
+  will split the cell; a value containing `&amp;` decodes to `&`.
+- **A document that opens with a thematic break** (`---` followed by a blank
+  line) is correctly treated as having no frontmatter. Real frontmatter always
+  has a key on the line immediately after the opening fence.
 ````
 
 - [ ] **Step 5: Document the feature in README.md**
