@@ -66,6 +66,28 @@ func TestCollectOverriddenTodayWins(t *testing.T) {
 	}
 }
 
+func TestCollectDeclaredTodayEmptyStaysEmpty(t *testing.T) {
+	got, err := Collect([]Var{{Name: Today, Default: ""}}, nil, false, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := got[Today]
+	if !ok || v != "" {
+		t.Errorf("today = %q (present=%v), want an empty string, not the generated date", v, ok)
+	}
+}
+
+func TestCollectOverriddenTodayEmptyStaysEmpty(t *testing.T) {
+	got, err := Collect(nil, map[string]string{Today: ""}, false, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := got[Today]
+	if !ok || v != "" {
+		t.Errorf("today = %q (present=%v), want an empty string, not the generated date", v, ok)
+	}
+}
+
 func TestValidateOverridesAcceptsDeclaredAndToday(t *testing.T) {
 	decls := []Var{{Name: "case"}}
 	err := ValidateOverrides(decls, map[string]string{"case": "x", Today: "y"})
