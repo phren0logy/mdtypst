@@ -91,3 +91,42 @@ func TestPath(t *testing.T) {
 		t.Errorf("Path = %q", got)
 	}
 }
+
+func TestRenderIncludesSubstitutionMachinery(t *testing.T) {
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	for _, want := range []string{
+		`.filter(kv => kv.at(0).starts-with("var:"))`,
+		`#let md-escape(s)`,
+		`#let yaml-escape(s)`,
+		`#let blank-rule`,
+		`#let fill(text, blank, esc)`,
+		`#let split-fill(src)`,
+		`split-fill(read(sys.inputs.at("mdfile", default: "doc.md")))`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("driver missing %q\n---\n%s", want, got)
+		}
+	}
+}
+
+func TestRenderChainIsParenthesized(t *testing.T) {
+	// A #let method chain broken across lines must be wrapped in parens, or the
+	// expression ends at the newline and the chain renders as literal text.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	if !strings.Contains(got, "#let mdvars = (\n") {
+		t.Errorf("mdvars chain must be parenthesized, got:\n%s", got)
+	}
+}
+
+func TestRenderIsIdenticalAcrossDocuments(t *testing.T) {
+	// The driver carries no case data: only the mdfile default differs.
+	a := Render("@local/mdtypst:0.1.0", "doc.md")
+	b := Render("@local/mdtypst:0.1.0", "doc.md")
+	if a != b {
+		t.Error("Render is not deterministic")
+	}
+	c := Render("@local/mdtypst:0.1.0", "other.md")
+	if strings.Replace(c, `"other.md"`, `"doc.md"`, 1) != a {
+		t.Error("drivers differ by more than the mdfile default")
+	}
+}

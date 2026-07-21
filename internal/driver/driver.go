@@ -15,8 +15,43 @@ var tmpl = template.Must(template.New("driver").Parse(
 #import "{{.Import}}": template as doc
 #import "@local/mdtypst:{{.HelperVersion}}": signature-block, appendix
 
+// Template variables: values arrive as --input var:<name>=<value>. Substitution
+// is ONE regex pass — a fold of .replace() calls would re-expand a substituted
+// value into other variables, order-dependently.
+//
+// The parentheses around this chain are required: without them the #let ends at
+// the newline and the chained calls render as literal text.
+#let mdvars = (
+  sys.inputs.pairs()
+    .filter(kv => kv.at(0).starts-with("var:"))
+    .map(kv => (kv.at(0).slice(4), kv.at(1)))
+    .to-dict()
+)
+
+// The substitution target is two languages: YAML above the frontmatter fence,
+// Markdown below it. Each half gets its own escaping and its own blank value.
+#let md-escape(s) = s.replace(regex("([\\\\*_\u{60}\\[\\]<>#])"), m => "\\" + m.text)
+#let yaml-escape(s) = s.replace("\\", "\\\\").replace("\"", "\\\"")
+#let blank-rule = "<!--raw-typst #box(width: 1.5in, height: 0.75em, stroke: (bottom: 0.6pt)) -->"
+
+#let fill(text, blank, esc) = text.replace(
+  regex("\{\{([A-Za-z0-9_-]+)\}\}"),
+  m => {
+    let n = m.captures.at(0)
+    if n not in mdvars { m.text }
+    else if mdvars.at(n) == "" { blank }
+    else { esc(mdvars.at(n)) }
+  },
+)
+
+#let split-fill(src) = {
+  let m = src.match(regex("(?s)^---\r?\n.*?\r?\n---[ \t]*\r?\n"))
+  if m == none { fill(src, blank-rule, md-escape) }
+  else { fill(m.text, "", yaml-escape) + fill(src.slice(m.end), blank-rule, md-escape) }
+}
+
 #let (meta, body) = cmarker.render-with-metadata(
-  read(sys.inputs.at("mdfile", default: "{{.MdFile}}")),
+  split-fill(read(sys.inputs.at("mdfile", default: "{{.MdFile}}"))),
   metadata-block: "frontmatter-yaml",
   scope: (image: (src, ..args) => image(src, ..args)),
 )
