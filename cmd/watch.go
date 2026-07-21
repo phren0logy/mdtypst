@@ -49,12 +49,12 @@ func newWatchCmd() *cobra.Command {
 			if _, err := os.Stat(md); err != nil {
 				return fmt.Errorf("input file not found: %s", md)
 			}
-			var out string
+			// outTemplate may itself contain {{name}} placeholders (filled from
+			// collected variable values below), so it is NOT validated here —
+			// see the ordering note above collectVars in this function.
+			var outTemplate string
 			if len(pos) == 2 {
-				out = pos[1]
-				if strings.ToLower(filepath.Ext(out)) != ".pdf" {
-					return fmt.Errorf("only .pdf output is supported (got %s)", filepath.Ext(out))
-				}
+				outTemplate = pos[1]
 			}
 			ref, err := resolveTemplate(tmpl, md)
 			if err != nil {
@@ -64,9 +64,26 @@ func newWatchCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Variables are collected BEFORE the output path is resolved, so an
+			// interactively-typed answer (never just a --var, which lands in
+			// shell history) is available to name the file — see buildOutputPath.
 			values, err := collectVars(cmd, md, varFlags, noInput)
 			if err != nil {
 				return err
+			}
+			var out string
+			if outTemplate != "" {
+				out, err = buildOutputPath(md, outTemplate, values)
+				if err != nil {
+					return err
+				}
+				// The extension check runs against the FINAL, substituted path:
+				// a template like out/{{case}}.pdf must pass (it ends in .pdf),
+				// while a bad final extension is still rejected — deliberately
+				// after substitution, not on the raw argument.
+				if strings.ToLower(filepath.Ext(out)) != ".pdf" {
+					return fmt.Errorf("only .pdf output is supported (got %s)", filepath.Ext(out))
+				}
 			}
 			return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), values, passthrough)
 		},
