@@ -58,6 +58,29 @@ func TestBlockNoFrontmatter(t *testing.T) {
 	}
 }
 
+// TestBlockThematicBreakIsNotFrontmatter pins the bug this file exists to
+// fix: a leading "---" followed by a blank line is a Markdown thematic
+// break, not a frontmatter fence, and must match the driver's split-fill
+// regex (which requires a non-blank line immediately after the opening
+// fence). Before the fix, Block treated this as frontmatter and returned
+// the intervening prose as "YAML", which vars.Declared then failed to
+// unmarshal with a confusing error.
+func TestBlockThematicBreakIsNotFrontmatter(t *testing.T) {
+	dir := t.TempDir()
+	md := filepath.Join(dir, "doc.md")
+	body := "---\n\nPara one\n\n---\n\nPara two\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Block(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
+		t.Errorf("Block() = %q, want \"\" for a thematic break", got)
+	}
+}
+
 func TestBlockUnterminatedFenceIsNotFrontmatter(t *testing.T) {
 	dir := t.TempDir()
 	md := filepath.Join(dir, "doc.md")

@@ -45,9 +45,19 @@ func Template(mdPath string) (string, error) {
 // file has no frontmatter.
 //
 // The contract — shared with cmarker and with the driver's fence split — is
-// that the block opens with "---" as the first bytes of the file and closes
-// with a "---" line. Anything else is "no frontmatter", so vars and the
-// template always see the same document.
+// that the block opens with "---" as the first bytes of the file, the very
+// next line is non-blank, and the block closes with a "---" line. The
+// non-blank requirement on the second line is what distinguishes real
+// frontmatter from a Markdown thematic break ("---" followed by a blank
+// line, e.g. "---\n\nPara one\n\n---\n\n"): a thematic break is NOT
+// frontmatter, and Block must return ("", nil) for it, not an error.
+// Anything else that isn't a well-formed block is likewise "no
+// frontmatter", so vars and the template always see the same document.
+//
+// This rule deliberately mirrors the driver's split-fill regex
+// (`(?s)^---\r?\n[^\r\n].*?\r?\n---[ \t]*\r?\n`, which requires [^\r\n]
+// immediately after the opening fence's newline) so the two never diverge
+// on what counts as frontmatter.
 //
 // This deliberately does not use bufio.Scanner: its 64 KB default token limit
 // would turn a long single-line YAML value into a silent truncation.
@@ -69,7 +79,20 @@ func blockFrom(r io.Reader) (string, error) {
 	if strings.TrimSpace(first) != "---" {
 		return "", nil
 	}
+	// The line immediately after the opening fence must be non-blank, or
+	// this is a thematic break (or an empty file past the fence), not
+	// frontmatter. A blank second line and an EOF-with-nothing-left both
+	// trim to "", so this one check covers both.
+	second, err := readLine(br)
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	if strings.TrimSpace(second) == "" {
+		return "", nil
+	}
 	var b strings.Builder
+	b.WriteString(second)
+	b.WriteByte('\n')
 	for {
 		line, err := readLine(br)
 		if err == io.EOF {

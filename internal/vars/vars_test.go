@@ -68,6 +68,24 @@ func TestDeclaredNoBlock(t *testing.T) {
 	}
 }
 
+// TestDeclaredThematicBreakIsNotFrontmatter pins the user-visible symptom of
+// the frontmatter/driver split-fill mismatch: a document that opens with a
+// Markdown thematic break (a bare "---" followed by a blank line) rather
+// than frontmatter must yield no vars and no error, matching how the
+// generated driver's split-fill regex treats the same document (no
+// frontmatter). Before the fix, Declared tried to YAML-parse the
+// intervening prose and returned a confusing unmarshal error.
+func TestDeclaredThematicBreakIsNotFrontmatter(t *testing.T) {
+	md := writeMD(t, "---\n\nPara one\n\n---\n\nPara two\n")
+	got, err := Declared(md)
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	if got != nil {
+		t.Errorf("got %+v, want nil", got)
+	}
+}
+
 func TestDeclaredNoVarsKey(t *testing.T) {
 	md := writeMD(t, "---\ntitle: \"Letter\"\n---\n")
 	got, err := Declared(md)
