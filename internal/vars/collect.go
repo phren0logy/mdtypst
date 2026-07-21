@@ -39,9 +39,35 @@ func ValidateOverrides(decls []Var, overrides map[string]string) error {
 		strings.Join(bad, ", "), strings.Join(names, ", "))
 }
 
+// requiredValidator is the Huh per-field Validate function for a required
+// variable's form input, following the same pattern as the Title field in
+// cmd/init.go. An empty typed answer is rejected UNLESS the variable already
+// has a non-empty declared default: leaving the field blank in that case
+// keeps the default (see the merge logic in Collect below), so it is not
+// actually missing anything and must be allowed through.
+func requiredValidator(v Var) func(string) error {
+	return func(s string) error {
+		if strings.TrimSpace(s) == "" && strings.TrimSpace(v.Default) == "" {
+			return fmt.Errorf("%s is required", v.Prompt)
+		}
+		return nil
+	}
+}
+
 // Collect returns name→value for every declared variable plus the reserved
 // Today. Overrides win over prompts and defaults; when interactive is false no
 // form is shown and declared defaults are used, leaving the rest blank.
+//
+// After overrides and any interactive answers are merged, every variable
+// declared `required: true` must resolve to a non-empty value — from a
+// non-empty default, a non-empty --var override, or a non-empty interactive
+// answer. This check runs regardless of interactive mode: it is the
+// non-interactive enforcement point (--no-input, or no TTY, per the package
+// doc), and it is also the safety net for an explicit empty override
+// (--var attorney=) on a required variable, which is deliberately treated as
+// an error rather than a silent blank — the author asked for it to be
+// required. If any required variable is still empty, Collect returns an
+// error naming all of them rather than partially succeeding.
 func Collect(decls []Var, overrides map[string]string, interactive bool, now time.Time) (map[string]string, error) {
 	values := make(map[string]string, len(decls)+1)
 	for _, v := range decls {
@@ -61,10 +87,14 @@ func Collect(decls []Var, overrides map[string]string, interactive bool, now tim
 		typed := make([]string, len(ask))
 		fields := make([]huh.Field, 0, len(ask))
 		for i, v := range ask {
-			fields = append(fields, huh.NewInput().
+			field := huh.NewInput().
 				Title(v.Prompt).
 				Placeholder(v.Default).
-				Value(&typed[i]))
+				Value(&typed[i])
+			if v.Required {
+				field = field.Validate(requiredValidator(v))
+			}
+			fields = append(fields, field)
 		}
 		if err := huh.NewForm(huh.NewGroup(fields...)).WithTheme(ui.HuhTheme()).Run(); err != nil {
 			// %w keeps errors.Is(err, huh.ErrUserAborted) working for any
@@ -80,6 +110,17 @@ func Collect(decls []Var, overrides map[string]string, interactive bool, now tim
 
 	for k, v := range overrides {
 		values[k] = v
+	}
+
+	var missing []string
+	for _, v := range decls {
+		if v.Required && strings.TrimSpace(values[v.Name]) == "" {
+			missing = append(missing, v.Name)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return nil, fmt.Errorf("missing required variable(s): %s", strings.Join(missing, ", "))
 	}
 
 	// The reserved date fills in only when the document neither declares nor

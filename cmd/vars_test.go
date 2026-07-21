@@ -71,6 +71,51 @@ func TestCompileDriverOnlyDoesNotPrompt(t *testing.T) {
 	}
 }
 
+// TestCompileErrorsOnMissingRequiredVar pins the non-interactive path
+// end-to-end: a document declaring a required variable with no default,
+// compiled with --no-input and no --var override, must fail with a clear
+// error naming the variable — and, since collectVars errors out before
+// typstcli.Compile is ever invoked, no PDF is written.
+func TestCompileErrorsOnMissingRequiredVar(t *testing.T) {
+	dir := t.TempDir()
+	md := dir + "/letter.md"
+	body := "---\ntitle: \"L\"\nvars:\n  - name: attorney\n    prompt: \"Retaining attorney\"\n    required: true\n---\n\nRe: {{attorney}}\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := dir + "/out.pdf"
+	c := NewRoot()
+	c.SetArgs([]string{"compile", md, out, "--no-input"})
+	err := c.Execute()
+	if err == nil || !strings.Contains(err.Error(), "attorney") {
+		t.Fatalf("err = %v, want a missing-required-variable error naming 'attorney'", err)
+	}
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("a PDF was written despite the missing required variable")
+	}
+}
+
+// TestCompileRequiredVarSatisfiedByFlagProceeds ensures the required check
+// does not block a document once the variable is supplied via --var —
+// proceeding past collectVars into typst itself is exercised elsewhere, so
+// this only needs to confirm collectVars stops erroring, not that typst
+// succeeds (which requires typst installed).
+func TestCompileRequiredVarSatisfiedByFlagProceeds(t *testing.T) {
+	dir := t.TempDir()
+	md := dir + "/letter.md"
+	body := "---\ntitle: \"L\"\nvars:\n  - name: attorney\n    required: true\n---\n\nRe: {{attorney}}\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := collectVars(NewRoot(), md, []string{"attorney=Jane Doe"}, true)
+	if err != nil {
+		t.Fatalf("collectVars errored despite the required variable being supplied via --var: %v", err)
+	}
+	if got["attorney"] != "Jane Doe" {
+		t.Errorf("attorney = %q, want %q", got["attorney"], "Jane Doe")
+	}
+}
+
 func TestCompileWarnsOnUndeclaredPlaceholder(t *testing.T) {
 	dir := t.TempDir()
 	md := writeVarsDoc(t, dir)

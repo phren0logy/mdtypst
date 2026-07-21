@@ -19,9 +19,10 @@ const Today = "today"
 
 // Var is one declared template variable.
 type Var struct {
-	Name    string
-	Prompt  string // form label; defaults to Name
-	Default string // pre-filled form value; may be empty
+	Name     string
+	Prompt   string // form label; defaults to Name
+	Default  string // pre-filled form value; may be empty
+	Required bool   // must resolve to a non-empty value before compiling
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -36,9 +37,31 @@ func (s *scalar) UnmarshalYAML(n *yaml.Node) error {
 }
 
 type rawVar struct {
-	Name    scalar `yaml:"name"`
-	Prompt  scalar `yaml:"prompt"`
-	Default scalar `yaml:"default"`
+	Name     scalar `yaml:"name"`
+	Prompt   scalar `yaml:"prompt"`
+	Default  scalar `yaml:"default"`
+	Required scalar `yaml:"required"`
+}
+
+// parseRequired decodes a `required:` scalar leniently: YAML already lets an
+// author write true, "true", or yes interchangeably (all three arrive here
+// as raw text via the scalar type above, regardless of the YAML tag), so
+// this accepts the common YAML 1.1 boolean spellings case-insensitively.
+// An absent key decodes to "" (false, no error) since scalar.UnmarshalYAML
+// is only invoked for a key actually present in the document. Anything else
+// is rejected with an error naming the offending variable, rather than
+// silently treating an unrecognized value as false.
+func parseRequired(varName, raw string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return false, nil
+	case "true", "yes", "on", "1":
+		return true, nil
+	case "false", "no", "off", "0":
+		return false, nil
+	default:
+		return false, fmt.Errorf("vars: variable %q has invalid required value %q (want true/false)", varName, raw)
+	}
 }
 
 // Declared parses the frontmatter `vars:` block. A document with no
@@ -69,6 +92,11 @@ func Declared(mdPath string) ([]Var, error) {
 		if v.Prompt == "" {
 			v.Prompt = v.Name
 		}
+		required, err := parseRequired(v.Name, string(rv.Required))
+		if err != nil {
+			return nil, fmt.Errorf("vars[%d]: %w", i, err)
+		}
+		v.Required = required
 		out = append(out, v)
 	}
 	return out, nil

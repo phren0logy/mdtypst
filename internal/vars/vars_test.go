@@ -97,6 +97,69 @@ func TestDeclaredNoVarsKey(t *testing.T) {
 	}
 }
 
+func TestDeclaredParsesRequiredTrue(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: attorney\n    required: true\n---\n")
+	got, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].Required {
+		t.Errorf("got %+v, want Required=true", got)
+	}
+}
+
+func TestDeclaredParsesRequiredQuotedTrueString(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: attorney\n    required: \"true\"\n---\n")
+	got, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].Required {
+		t.Errorf("got %+v, want Required=true", got)
+	}
+}
+
+func TestDeclaredParsesRequiredYes(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: attorney\n    required: yes\n---\n")
+	got, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].Required {
+		t.Errorf("got %+v, want Required=true", got)
+	}
+}
+
+func TestDeclaredRequiredDefaultsFalseWhenAbsent(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: case\n---\n")
+	got, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Required {
+		t.Errorf("got %+v, want Required=false", got)
+	}
+}
+
+func TestDeclaredParsesRequiredFalse(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: case\n    required: false\n---\n")
+	got, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Required {
+		t.Errorf("got %+v, want Required=false", got)
+	}
+}
+
+func TestDeclaredInvalidRequiredValue(t *testing.T) {
+	md := writeMD(t, "---\nvars:\n  - name: attorney\n    required: maybe\n---\n")
+	_, err := Declared(md)
+	if err == nil || !strings.Contains(err.Error(), "attorney") {
+		t.Errorf("err = %v, want an error naming the variable 'attorney'", err)
+	}
+}
+
 func TestDeclaredMissingName(t *testing.T) {
 	md := writeMD(t, "---\nvars:\n  - prompt: \"No name\"\n---\n")
 	_, err := Declared(md)
