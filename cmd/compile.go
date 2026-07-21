@@ -20,6 +20,8 @@ func mustFonts() []string {
 
 func newCompileCmd() *cobra.Command {
 	var tmpl string
+	var varFlags []string
+	var noInput bool
 	c := &cobra.Command{
 		Use:   "compile <doc.md> [out.pdf]",
 		Short: "Generate the driver and optionally compile to PDF",
@@ -56,10 +58,16 @@ func newCompileCmd() *cobra.Command {
 				return err
 			}
 			if out == "" {
+				// Driver-only mode never invokes typst, so collecting values
+				// would only throw them away.
 				fmt.Fprintln(cmd.OutOrStdout(), "Generated driver:", drv)
 				return nil
 			}
-			if err := typstcli.Compile(ref.Root, drv, out, filepath.Base(md), nil); err != nil {
+			values, err := collectVars(cmd, md, varFlags, noInput)
+			if err != nil {
+				return err
+			}
+			if err := typstcli.Compile(ref.Root, drv, out, filepath.Base(md), values); err != nil {
 				// typst already printed its diagnostics; keep our message terse.
 				return fmt.Errorf("typst could not compile %s", filepath.Base(md))
 			}
@@ -68,6 +76,8 @@ func newCompileCmd() *cobra.Command {
 	}
 	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")
 	_ = c.MarkFlagFilename("template", "typ")
+	c.Flags().StringArrayVar(&varFlags, "var", nil, "set a template variable (repeatable): --var name=value (appears in shell history)")
+	c.Flags().BoolVar(&noInput, "no-input", false, "skip the interactive form; use declared defaults")
 	c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return []string{"md"}, cobra.ShellCompDirectiveFilterFileExt

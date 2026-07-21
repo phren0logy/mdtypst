@@ -13,6 +13,8 @@ import (
 
 func newPreviewCmd() *cobra.Command {
 	var tmpl string
+	var varFlags []string
+	var noInput bool
 	c := &cobra.Command{
 		Use:   "preview <doc.md> [-- tinymist-flags...]",
 		Short: "Live browser preview via tinymist (edit the .md, save, watch it re-render)",
@@ -52,11 +54,17 @@ Flags after -- are passed to tinymist, e.g.:
 			if err != nil {
 				return err
 			}
-			return typstcli.Preview(ref.Root, drv, filepath.Base(md), nil, passthrough)
+			values, err := collectVars(cmd, md, varFlags, noInput)
+			if err != nil {
+				return err
+			}
+			return typstcli.Preview(ref.Root, drv, filepath.Base(md), values, passthrough)
 		},
 	}
 	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")
 	_ = c.MarkFlagFilename("template", "typ")
+	c.Flags().StringArrayVar(&varFlags, "var", nil, "set a template variable (repeatable): --var name=value (appears in shell history)")
+	c.Flags().BoolVar(&noInput, "no-input", false, "skip the interactive form; use declared defaults")
 	c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return []string{"md"}, cobra.ShellCompDirectiveFilterFileExt

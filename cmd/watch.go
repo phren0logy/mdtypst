@@ -23,6 +23,8 @@ func splitAtDash(args []string, dash int) (pos, pass []string) {
 
 func newWatchCmd() *cobra.Command {
 	var tmpl string
+	var varFlags []string
+	var noInput bool
 	c := &cobra.Command{
 		Use:   "watch <doc.md> [out.pdf] [-- typst-flags...]",
 		Short: "Watch a markdown file and auto-compile to PDF on change",
@@ -62,11 +64,17 @@ func newWatchCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), nil, passthrough)
+			values, err := collectVars(cmd, md, varFlags, noInput)
+			if err != nil {
+				return err
+			}
+			return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), values, passthrough)
 		},
 	}
 	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")
 	_ = c.MarkFlagFilename("template", "typ")
+	c.Flags().StringArrayVar(&varFlags, "var", nil, "set a template variable (repeatable): --var name=value (appears in shell history)")
+	c.Flags().BoolVar(&noInput, "no-input", false, "skip the interactive form; use declared defaults")
 	c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return []string{"md"}, cobra.ShellCompDirectiveFilterFileExt

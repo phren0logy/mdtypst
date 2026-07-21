@@ -1,0 +1,60 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	cterm "github.com/charmbracelet/x/term"
+	"github.com/phren0logy/mdtypst/internal/vars"
+	"github.com/spf13/cobra"
+)
+
+// parseVarFlags turns repeated --var name=value flags into a map. The split is
+// on the FIRST "=", so a value may itself contain "=".
+func parseVarFlags(pairs []string) (map[string]string, error) {
+	if len(pairs) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]string, len(pairs))
+	for _, p := range pairs {
+		k, v, ok := strings.Cut(p, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("--var expects name=value (got %q)", p)
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
+// collectVars resolves the document's template variables: declarations from
+// frontmatter, overrides from --var, the rest from an interactive form when
+// stdin and stdout are both a terminal.
+func collectVars(cmd *cobra.Command, md string, varFlags []string, noInput bool) (map[string]string, error) {
+	decls, err := vars.Declared(md)
+	if err != nil {
+		return nil, err
+	}
+	overrides, err := parseVarFlags(varFlags)
+	if err != nil {
+		return nil, err
+	}
+	if err := vars.ValidateOverrides(decls, overrides); err != nil {
+		return nil, err
+	}
+	if undeclared, unused, err := vars.Unresolved(md, decls); err == nil {
+		if len(undeclared) > 0 {
+			fmt.Fprintf(cmd.ErrOrStderr(),
+				"warning: used but not declared in vars: %s\n", strings.Join(undeclared, ", "))
+		}
+		if len(unused) > 0 {
+			fmt.Fprintf(cmd.ErrOrStderr(),
+				"warning: declared but never used: %s\n", strings.Join(unused, ", "))
+		}
+	}
+	interactive := !noInput &&
+		cterm.IsTerminal(uintptr(os.Stdout.Fd())) &&
+		cterm.IsTerminal(uintptr(os.Stdin.Fd()))
+	return vars.Collect(decls, overrides, interactive, time.Now())
+}
