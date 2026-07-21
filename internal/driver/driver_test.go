@@ -113,28 +113,40 @@ func TestRenderYamlEscapeHandlesControlChars(t *testing.T) {
 	// A newline in a substituted value must not be allowed to break a quoted
 	// YAML scalar. yaml-escape must turn \n, \r, \t into their YAML
 	// double-quoted escape sequences, in addition to backslash and quote.
+	//
+	// The ORDER of the passes is the load-bearing property, so it is asserted
+	// as one contiguous chain rather than five independent substrings:
+	// backslash first, then quote, then the control characters. Escaping the
+	// controls first leaves a literal \n in the value (the backslash pass would
+	// then double the backslash it just introduced); escaping the quote first
+	// produces \\" and terminates the YAML scalar early.
 	got := Render("@local/mdtypst:0.1.0", "doc.md")
-	for _, want := range []string{
-		`.replace("\\", "\\\\")`,
-		`.replace("\"", "\\\"")`,
-		`.replace("\n", "\\n")`,
-		`.replace("\r", "\\r")`,
-		`.replace("\t", "\\t")`,
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("yaml-escape missing %q\n---\n%s", want, got)
-		}
+	want := "s.replace(\"\\\\\", \"\\\\\\\\\")\n" +
+		"    .replace(\"\\\"\", \"\\\\\\\"\")\n" +
+		"    .replace(\"\\n\", \"\\\\n\")\n" +
+		"    .replace(\"\\r\", \"\\\\r\")\n" +
+		"    .replace(\"\\t\", \"\\\\t\")"
+	if !strings.Contains(got, want) {
+		t.Errorf("yaml-escape chain wrong or out of order; want:\n%s\ngot:\n%s", want, got)
 	}
 }
 
-func TestRenderSplitFillRequiresNonBlankLineAfterFence(t *testing.T) {
-	// A document opening with a thematic break (---\n\n...) must not be
-	// mis-detected as YAML frontmatter. Typst's regex engine has no
-	// look-around, so this is enforced with a leading [^\r\n] character class
-	// right after the opening fence instead of a negative lookahead.
+func TestRenderSplitFillRegexMatchesCmarkerFenceRules(t *testing.T) {
+	// The split-fill regex must accept exactly the fence shapes cmarker 0.1.8
+	// accepts (measured empirically; see TestSplitFillAgreesWithCmarker for the
+	// end-to-end check). Each piece is load-bearing:
+	//   ^---[ \t]*\r?\n     opening fence may carry trailing spaces/tabs, which
+	//                       are invisible in an editor — anchoring on ^---\r?\n
+	//                       silently sent the whole file down the Markdown-escape
+	//                       path while cmarker still parsed the YAML.
+	//   [ \t]*[^ \t\r\n]    the next line must have a non-whitespace character,
+	//                       but may be indented. Typst's regex engine has no
+	//                       look-around, so this stands in for a lookahead.
+	//   \r?\n---[ \t]*\r?\n closing fence at the start of a line, trailing
+	//                       spaces/tabs only, and a newline is required.
 	got := Render("@local/mdtypst:0.1.0", "doc.md")
-	if !strings.Contains(got, `regex("(?s)^---\r?\n[^\r\n].*?\r?\n---[ \t]*\r?\n")`) {
-		t.Errorf("split-fill regex missing non-blank-line guard after opening fence:\n%s", got)
+	if !strings.Contains(got, `regex("(?s)^---[ \t]*\r?\n[ \t]*[^ \t\r\n].*?\r?\n---[ \t]*\r?\n")`) {
+		t.Errorf("split-fill regex does not match cmarker's fence rules:\n%s", got)
 	}
 }
 

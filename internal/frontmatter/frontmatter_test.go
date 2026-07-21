@@ -112,3 +112,64 @@ func TestBlockHandlesLongLine(t *testing.T) {
 		t.Errorf("Block() truncated a %d-byte line", len(long))
 	}
 }
+
+// TestBlockMatchesCmarkerFenceRules pins Block's fence acceptance to
+// @preview/cmarker 0.1.8's, which was measured empirically with a probe that
+// compiled each shape and reported repr(meta). cmarker is the authority: where
+// Block and cmarker disagreed, Block was wrong, because vars.Declared would
+// then prompt for variables the driver never substitutes (or vice versa).
+//
+// The rules cmarker enforces:
+//   - the opening fence is "---" at byte 0 (no BOM, no leading whitespace),
+//     followed by spaces/tabs only, then a newline;
+//   - the line immediately after it must contain a non-whitespace character
+//     (leading spaces/tabs are fine — an indented first key is accepted);
+//   - the closing fence is "---" at the start of a line (no leading
+//     whitespace), followed by spaces/tabs only, then a newline that must
+//     actually be present — a closing fence at EOF does not close the block.
+func TestBlockMatchesCmarkerFenceRules(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"baseline", "---\ntitle: x\n---\nBody\n", "title: x\n"},
+		{"open fence trailing spaces", "---   \ntitle: x\n---\nBody\n", "title: x\n"},
+		{"open fence trailing tab", "---\t\ntitle: x\n---\nBody\n", "title: x\n"},
+		{"open fence leading spaces", "  ---\ntitle: x\n---\nBody\n", ""},
+		{"open fence leading tab", "\t---\ntitle: x\n---\nBody\n", ""},
+		{"blank line after fence", "---\n\ntitle: x\n---\nBody\n", ""},
+		{"ws-only line after fence", "---\n\t\ntitle: x\n---\nBody\n", ""},
+		{"indented first key", "---\n  title: x\n---\nBody\n", "  title: x\n"},
+		{"close fence leading spaces", "---\ntitle: x\n   ---\nBody\n", ""},
+		{"close fence at EOF, no newline", "---\ntitle: x\n---", ""},
+		{"close fence trailing spaces", "---\ntitle: x\n---   \nBody\n", "title: x\n"},
+		{"close fence trailing tab", "---\ntitle: x\n---\t\nBody\n", "title: x\n"},
+		{"close fence trailing text", "---\ntitle: x\n--- foo\nBody\n", ""},
+		{"open fence trailing text", "--- foo\ntitle: x\n---\nBody\n", ""},
+		{"four-dash open fence", "----\ntitle: x\n---\nBody\n", ""},
+		{"four-dash close fence", "---\ntitle: x\n----\nBody\n", ""},
+		{"crlf", "---\r\ntitle: x\r\n---\r\nBody\r\n", "title: x\n"},
+		{"bom", "\ufeff---\ntitle: x\n---\nBody\n", ""},
+		{"thematic break", "---\n\nPara\n\n---\n\nMore\n", ""},
+		{"empty frontmatter", "---\n---\nBody\n", ""},
+		{"blank line inside frontmatter", "---\ntitle: x\n\nauthor: y\n---\nBody\n", "title: x\n\nauthor: y\n"},
+		{"no trailing newline after body", "---\ntitle: x\n---\nBody", "title: x\n"},
+		{"unterminated fence", "---\ntitle: x\nBody\n", ""},
+		{"open fence only", "---\n", ""},
+		{"empty file", "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			md := filepath.Join(t.TempDir(), "doc.md")
+			if err := os.WriteFile(md, []byte(c.in), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Block(md)
+			if err != nil {
+				t.Fatalf("Block(%q) returned an error: %v", c.in, err)
+			}
+			if got != c.want {
+				t.Errorf("Block(%q) = %q, want %q", c.in, got, c.want)
+			}
+		})
+	}
+}

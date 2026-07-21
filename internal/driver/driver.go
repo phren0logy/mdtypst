@@ -52,12 +52,24 @@ var tmpl = template.Must(template.New("driver").Parse(
   },
 )
 
-// The opening fence must be immediately followed by a non-blank line — real
-// YAML frontmatter always has one, a thematic break (---\n\n...) does not.
-// Typst's regex engine has no look-around support, so this is enforced with a
-// leading [^\r\n] instead of a zero-width negative lookahead.
+// This regex must accept exactly the frontmatter shapes @preview/cmarker
+// accepts, because cmarker is what actually splits meta from body — if the two
+// disagree, one half of the document gets the wrong escaping and the mismatch
+// is silent. The rules below were measured against cmarker 0.1.8:
+//   ^---[ \t]*\r?\n      opening fence at byte 0, trailing spaces/tabs allowed
+//                        (they are invisible in an editor, and cmarker ignores
+//                        them, so the regex must too)
+//   [ \t]*[^ \t\r\n]     the next line must have a non-whitespace character —
+//                        real frontmatter does, a thematic break (---\n\n...)
+//                        does not — but may be indented, which cmarker allows.
+//                        Typst's regex engine has no look-around support, so
+//                        this character class stands in for a negative
+//                        lookahead.
+//   \r?\n---[ \t]*\r?\n  closing fence at the start of a line, trailing
+//                        spaces/tabs only, and a terminating newline: a fence
+//                        at EOF does not close the block for cmarker.
 #let split-fill(src) = {
-  let m = src.match(regex("(?s)^---\r?\n[^\r\n].*?\r?\n---[ \t]*\r?\n"))
+  let m = src.match(regex("(?s)^---[ \t]*\r?\n[ \t]*[^ \t\r\n].*?\r?\n---[ \t]*\r?\n"))
   if m == none { fill(src, blank-rule, md-escape) }
   else { fill(m.text, "", yaml-escape) + fill(src.slice(m.end), blank-rule, md-escape) }
 }
