@@ -1344,6 +1344,10 @@ git commit -m "feat(cmd): collect template variables for compile, watch, preview
 
 **Note:** this is the task that proves the escaping design. Every case below corresponds to a bug found during spec review; do not weaken them.
 
+**How these tests assert.** A PDF's bytes are not a usable oracle — Typst embeds a creation timestamp, so two compiles of the same input differ byte-for-byte, and comparing file *sizes* would pass even when substitution is wrong. Instead the tests pass `-t` a template that **asserts on the frontmatter values it receives**. Substitution runs in the driver before cmarker parses, so those values are the substituted ones; a failed `assert.eq` makes typst exit non-zero, which fails the compile and therefore the test. `TestVarsAssertTemplateCatchesWrongValue` is the negative control proving the harness is not vacuous.
+
+The body half is not machine-checked — extracting text from a PDF would need a dependency this project does not have. It gets a compile-succeeds smoke test plus the manual visual check in Step 3. Tests are named for what they actually verify.
+
 - [ ] **Step 1: Write the end-to-end test**
 
 Create `cmd/vars_integration_test.go`:
@@ -1353,30 +1357,61 @@ package cmd
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/phren0logy/mdtypst/internal/pkgcache"
+	"github.com/phren0logy/mdtypst/internal/typstcli"
 )
 
-// requireTypst skips when the typst binary is unavailable, matching the
-// existing integration tests in this package.
-func requireTypst(t *testing.T) {
+// assertTemplate asserts on the frontmatter values it is handed. The driver
+// substitutes before cmarker parses, so these are the substituted values; a
+// failed assert exits typst non-zero and fails the compile.
+const assertTemplate = `#let template(..rest, body) = {
+  let m = rest.named()
+  assert.eq(m.at("title"), "Letter — In re: Smith *v.* Jones \"Bud\"",
+    message: "title wrong: " + repr(m.at("title")))
+  assert.eq(m.at("blanked"), "",
+    message: "a blank value must be an empty string in frontmatter: " + repr(m.at("blanked")))
+  assert.eq(m.at("recursive"), "{{rate}}",
+    message: "a substituted value must not be re-expanded: " + repr(m.at("recursive")))
+  assert.eq(m.at("undeclared"), "{{nosuchvar}}",
+    message: "an undeclared placeholder must be left literal: " + repr(m.at("undeclared")))
+  body
+}
+`
+
+// varsTestDir skips without typst, isolates the typst package dir (the driver
+// imports helpers from @local/mdtypst), and returns a scratch directory. Same
+// pattern as the existing integration tests in this package.
+func varsTestDir(t *testing.T) string {
 	t.Helper()
-	if _, err := exec.LookPath("typst"); err != nil {
-		t.Skip("typst not in PATH")
+	if !typstcli.Available() {
+		t.Skip("typst not installed")
 	}
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
+	if err := pkgcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	return t.TempDir()
 }
 
-func TestVarsEndToEnd(t *testing.T) {
-	requireTypst(t)
-	dir := t.TempDir()
-	md := filepath.Join(dir, "letter.md")
-	// Every hostile character that broke an earlier design: a colon in a value
-	// spliced into quoted YAML, Markdown metacharacters, an embedded quote, and
-	// a value that itself looks like a placeholder.
+// varsFixture writes the assert template and a document exercising every case
+// that broke an earlier design: a colon in a value spliced into quoted YAML,
+// Markdown metacharacters, an embedded quote, a value that looks like a
+// placeholder, a blank, and an undeclared placeholder.
+func varsFixture(t *testing.T, dir string) (md, tpl string) {
+	t.Helper()
+	tpl = filepath.Join(dir, "assert.typ")
+	if err := os.WriteFile(tpl, []byte(assertTemplate), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	md = filepath.Join(dir, "letter.md")
 	body := `---
 title: "Letter — {{case}}"
+blanked: "{{blankvar}}"
+recursive: "{{recursive}}"
+undeclared: "{{nosuchvar}}"
 vars:
   - name: case
     prompt: "Case"
@@ -1388,59 +1423,65 @@ vars:
 
 Re: {{case}}
 
-My rate is ${{rate}} per hour. Recursive: {{recursive}}. Blank: {{blankvar}} end.
+My rate is ${{rate}} per hour. Blank: {{blankvar}} end.
 `
 	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out := filepath.Join(dir, "letter.pdf")
+	return md, tpl
+}
+
+func TestVarsFrontmatterSubstitution(t *testing.T) {
+	dir := varsTestDir(t)
+	md, tpl := varsFixture(t, dir)
 	c := NewRoot()
 	c.SetArgs([]string{
-		"compile", md, out, "--no-input",
+		"compile", md, filepath.Join(dir, "letter.pdf"), "-t", tpl, "--no-input",
 		"--var", `case=In re: Smith *v.* Jones "Bud"`,
 		"--var", "recursive={{rate}}",
 	})
 	if err := c.Execute(); err != nil {
-		t.Fatalf("compile failed: %v", err)
+		t.Fatalf("compile failed — a template assertion did not hold: %v", err)
 	}
-	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
-		t.Fatalf("no PDF produced: %v", err)
+}
+
+func TestVarsAssertTemplateCatchesWrongValue(t *testing.T) {
+	// Negative control: if this passes, the assertions above prove nothing.
+	dir := varsTestDir(t)
+	md, tpl := varsFixture(t, dir)
+	c := NewRoot()
+	c.SetArgs([]string{
+		"compile", md, filepath.Join(dir, "letter.pdf"), "-t", tpl, "--no-input",
+		"--var", "case=WRONG",
+		"--var", "recursive={{rate}}",
+	})
+	if err := c.Execute(); err == nil {
+		t.Fatal("compile succeeded with a deliberately wrong value; the assert template is vacuous")
 	}
 }
 
 func TestVarsOrderIndependence(t *testing.T) {
-	requireTypst(t)
-	dir := t.TempDir()
-	md := filepath.Join(dir, "letter.md")
-	// Under the rejected fold design, "aa" holding "{{zz}}" would re-expand into
-	// zz's value. One regex pass must leave it literal, whatever the flag order.
-	body := "---\nvars:\n  - name: aa\n  - name: zz\n---\n\nV={{aa}} W={{zz}}\n"
-	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	run := func(name string, args ...string) []byte {
-		out := filepath.Join(dir, name)
+	// Under the rejected fold design, recursive="{{rate}}" would re-expand into
+	// rate's value depending on flag order. The template asserts it stays
+	// literal, so both orders must compile.
+	dir := varsTestDir(t)
+	md, tpl := varsFixture(t, dir)
+	run := func(name string, varArgs ...string) {
+		t.Helper()
 		c := NewRoot()
-		c.SetArgs(append([]string{"compile", md, out, "--no-input"}, args...))
+		args := []string{"compile", md, filepath.Join(dir, name), "-t", tpl, "--no-input"}
+		c.SetArgs(append(args, varArgs...))
 		if err := c.Execute(); err != nil {
-			t.Fatalf("compile failed: %v", err)
+			t.Fatalf("%s: compile failed — assertion did not hold: %v", name, err)
 		}
-		b, err := os.ReadFile(out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
 	}
-	a := run("a.pdf", "--var", "aa={{zz}}", "--var", "zz=BOOM")
-	b := run("b.pdf", "--var", "zz=BOOM", "--var", "aa={{zz}}")
-	if len(a) != len(b) {
-		t.Errorf("PDF differs by flag order: %d vs %d bytes", len(a), len(b))
-	}
+	run("a.pdf", "--var", `case=In re: Smith *v.* Jones "Bud"`, "--var", "recursive={{rate}}")
+	run("b.pdf", "--var", "recursive={{rate}}", "--var", `case=In re: Smith *v.* Jones "Bud"`)
 }
 
-func TestNoVarsBlockEmitsNoVarInputs(t *testing.T) {
-	requireTypst(t)
-	dir := t.TempDir()
+func TestPlainDocumentStillCompiles(t *testing.T) {
+	// A document with no vars: block must be unaffected by the feature.
+	dir := varsTestDir(t)
 	md := filepath.Join(dir, "plain.md")
 	if err := os.WriteFile(md, []byte("---\ntitle: \"Plain\"\n---\n\nBody.\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -1456,9 +1497,10 @@ func TestNoVarsBlockEmitsNoVarInputs(t *testing.T) {
 	}
 }
 
-func TestPlaceholderLeftLiteralWhenUndeclared(t *testing.T) {
-	requireTypst(t)
-	dir := t.TempDir()
+func TestUndeclaredPlaceholderInBodyStillCompiles(t *testing.T) {
+	// Smoke test only: that the placeholder renders literally is verified by
+	// the frontmatter assertions and by the manual check in Step 3.
+	dir := varsTestDir(t)
 	md := filepath.Join(dir, "doc.md")
 	if err := os.WriteFile(md, []byte("---\ntitle: \"T\"\n---\n\nKeep {{notavar}} intact.\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -1469,17 +1511,11 @@ func TestPlaceholderLeftLiteralWhenUndeclared(t *testing.T) {
 	if err := c.Execute(); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
-	b, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(b) == 0 {
-		t.Fatal("empty PDF")
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("no PDF produced: %v", err)
 	}
 }
 ```
-
-This file imports `os`, `os/exec`, `path/filepath`, and `testing` only — no `strings`.
 
 - [ ] **Step 2: Run the end-to-end tests**
 
