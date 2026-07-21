@@ -5,6 +5,32 @@ import (
 	"testing"
 )
 
+func TestExpandHomeExpandsLeadingTilde(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	got := ExpandHome("~/Desktop/out.pdf")
+	want := filepath.Join("/home/u", "Desktop/out.pdf")
+	if got != want {
+		t.Errorf("ExpandHome = %q, want %q", got, want)
+	}
+}
+
+func TestExpandHomeLeavesOtherPathsUnchanged(t *testing.T) {
+	if got := ExpandHome("out/report.pdf"); got != "out/report.pdf" {
+		t.Errorf("ExpandHome = %q, want unchanged", got)
+	}
+	if got := ExpandHome("/abs/out.pdf"); got != "/abs/out.pdf" {
+		t.Errorf("ExpandHome = %q, want unchanged", got)
+	}
+}
+
+func TestExpandHomeDoesNotTouchTildeNotFollowedBySlash(t *testing.T) {
+	// "~foo" means another user's home directory in shell parlance, which
+	// this package makes no attempt to resolve; leave it untouched.
+	if got := ExpandHome("~foo/bar"); got != "~foo/bar" {
+		t.Errorf("ExpandHome = %q, want unchanged", got)
+	}
+}
+
 func TestResolveDefault(t *testing.T) {
 	r, err := Resolve("", "/docs")
 	if err != nil { t.Fatal(err) }

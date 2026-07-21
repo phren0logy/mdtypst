@@ -263,6 +263,12 @@ never saved to disk — only the PDF is.
 only in documents that declare at least one `vars:` entry — a document with no
 `vars:` block leaves a literal `{{today}}` untouched.
 
+`{{today-iso}}` is a second always-available variable, rendered `2026-07-21`
+instead of `{{today}}`'s `July 20, 2026`, following the exact same rules.
+Prefer it for output-path prefixes: `{{today}}` slugs to `July-21-2026`,
+which doesn't sort chronologically in a file listing, while `{{today-iso}}`
+slugs to `2026-07-21`, which does.
+
 Leaving a form field empty keeps the declared default rather than blanking it;
 the only way to force a blank value for a variable with a `default:` is
 `--var name=`.
@@ -319,6 +325,54 @@ Known limitations:
   nested in a same-line flow mapping (`{ name: '...{{case}}...' }`) — but the
   detector is a heuristic line scan, not a YAML parser, so it cannot see a
   folded or multi-line single-quoted scalar. Always prefer double quotes.
+
+### Placeholders in the output path
+
+`compile` and `watch` also accept `{{name}}` placeholders in the output path
+(`preview` has no output path, so this doesn't apply there):
+
+```bash
+mdtypst compile engagement-letter.md "~/Desktop/{{today-iso}}-{{case}}.pdf"
+#   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
+#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
+```
+
+Use `{{today-iso}}` rather than `{{today}}` for a date prefix like this one —
+it sorts chronologically in a file listing; `{{today}}` (`July-21-2026` once
+slugged) does not.
+
+This is what lets a value you only typed into the interactive form — never
+passed as `--var`, which lands in shell history — name the output file. A
+leading `~` is expanded for you (quoting the path to protect the `{{`/`}}`
+from your shell also stops the shell from expanding `~` itself).
+
+Each value is **slugged** before it lands in the path — stricter than the
+body/frontmatter rules above, because this one has to be filesystem-safe:
+
+- Anything that isn't an ASCII letter, digit, space, hyphen, or underscore is
+  removed. That drops `'`, `,`, `:`, `.`, `/`, and `\`, so a value can't
+  introduce a path separator or a `..` traversal segment — a case caption of
+  `../../etc/passwd` slugs to `etcpasswd`, not a directory escape.
+- Runs of whitespace collapse to a single hyphen; runs of hyphens collapse to
+  one; leading/trailing hyphens are trimmed.
+- Case is preserved (not a lowercasing slugify). Non-ASCII letters (`é`,
+  `日本`, …) are removed rather than transliterated.
+
+Worked example: `In re: Estate of O'Brien, No. 24CV-1138` becomes
+`In-re-Estate-of-OBrien-No-24CV-1138`.
+
+Two things fail loudly here that don't in the document body:
+
+- **An undeclared `{{foo}}`** in the output path is always an error (it names
+  the placeholder and lists the declared variables) — unlike in the body,
+  where it's left as-is with a warning.
+- **An empty value, or one that slugs to empty** (e.g. `...`), fails with
+  `cannot build output path: variable "case" is empty` instead of silently
+  truncating the filename.
+
+`{{today}}` and `{{today-iso}}` work in the output path like any other
+variable, subject to the same rule as everywhere else: each is only injected
+when the document declares at least one `vars:` entry.
 
 ## Citations
 

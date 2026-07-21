@@ -150,6 +150,16 @@ declares or overrides `today`. A document with no `vars:` block at all has
 opted out of templating entirely, so `{{today}}` there is left untouched — an
 explicit `--var today=...` still overrides it regardless.
 
+`{{today-iso}}` is a second reserved variable, rendered in ISO 8601 form (e.g.
+`2026-07-21`) instead of `{{today}}`'s `July 20, 2026`. It follows exactly the
+same rules as `{{today}}` (injected only when `vars:` declares at least one
+entry, only when not itself declared/overridden by the document, always a
+legal `--var name`, never reported as undeclared). Prefer `{{today-iso}}` over
+`{{today}}` for output-path prefixes specifically: `{{today}}` slugs to
+`July-21-2026`, which does not sort chronologically in a file listing
+(`April-*` sorts before `July-*`); `{{today-iso}}` slugs to `2026-07-21`,
+which does.
+
 A `vars:` entry may set `required: true` (also accepts `"true"`, `yes`, `on`,
 and their `false`/`no`/`off` counterparts, case-insensitively; anything else is
 a compile-time error naming the offending variable). A required variable must
@@ -221,6 +231,71 @@ Known limitations:
 - **A document that opens with a thematic break** (`---` followed by a blank
   line) is correctly treated as having no frontmatter. Real frontmatter always
   has a key on the line immediately after the opening fence.
+
+#### Output-Path Placeholders
+
+`compile` and `watch` also accept `{{name}}` placeholders in the output path
+itself (`preview` has no output path, so this does not apply there):
+
+```bash
+mdtypst compile engagement-letter.md "~/Desktop/{{today-iso}}-{{case}}.pdf"
+#   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
+#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
+```
+
+`{{today-iso}}` is recommended over `{{today}}` for this specific purpose — an
+ISO-prefixed filename sorts chronologically; a `{{today}}`-prefixed one does
+not (see the `{{today-iso}}` note above).
+
+This exists so a value collected only through the interactive form (never
+passed as `--var`, which lands in shell history) can still name the output
+file. Order of operations: the `.pdf` extension is checked FIRST against the
+raw output-path argument, before the template is resolved, the driver is
+written, or variables are collected — so an obviously-wrong extension
+(`out.txt`) fails instantly instead of only after the interactive
+variable-collection form. Only then are variables collected (prompting on a
+TTY) and the output path built from those values, followed by a second,
+redundant extension check against the final, substituted path — so
+`out/{{case}}.pdf` is accepted (it does end in `.pdf`) while a bad final
+extension is still rejected. The two checks always agree because `Slug`
+never introduces a `.` or `/` into a substituted value, so the position of
+the last `.` in the template is invariant under substitution. A leading `~`
+in the output path is expanded by mdtypst itself (`templateref.ExpandHome`),
+since quoting the whole path to protect the `{{`/`}}` from the shell also
+prevents the shell's own `~` expansion.
+
+Each substituted value is **slugged** before being spliced into the path
+(`internal/vars.Slug`), which is a stricter, filesystem-safety-oriented
+transform than the body/frontmatter substitution rules above:
+
+- Every character that is not ASCII alphanumeric, a space, a hyphen, or an
+  underscore is removed. This drops `'`, `,`, `:`, `.`, `/`, and `\` — so a
+  value cannot introduce a path separator or a `..`/`.` traversal segment; a
+  case caption of `../../etc/passwd` slugs to `etcpasswd`, not a directory
+  escape.
+- Runs of whitespace become a single hyphen.
+- Runs of hyphens collapse to one, and leading/trailing hyphens are trimmed.
+- **Case is preserved** — this is not a lowercasing slugify.
+- Non-ASCII letters (`é`, `日本`, …) are removed rather than transliterated.
+
+Worked example: `In re: Estate of O'Brien, No. 24CV-1138` becomes
+`In-re-Estate-of-OBrien-No-24CV-1138`.
+
+Two error cases are deliberately stricter here than in-document substitution:
+
+- **An undeclared `{{foo}}` in the output path is always an error** (naming
+  it and listing the declared names), unlike in the document body where it is
+  left literal with a warning — a literal `{{foo}}` surviving into a filename
+  is never intentional.
+- **A value that is empty, or that slugs to empty** (e.g. `...`, which
+  contains no character `Slug` keeps), fails the command with
+  `cannot build output path: variable "case" is empty` rather than silently
+  truncating the filename.
+
+`{{today}}` and `{{today-iso}}` work in the output path exactly like any
+other variable, subject to the same existing rule that governs them
+everywhere else: each is only injected when the document declares at least
+one `vars:` entry.
 
 ### First-Run Package Install
 

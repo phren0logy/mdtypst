@@ -7,6 +7,7 @@ import (
 	"time"
 
 	cterm "github.com/charmbracelet/x/term"
+	"github.com/phren0logy/mdtypst/internal/templateref"
 	"github.com/phren0logy/mdtypst/internal/vars"
 	"github.com/spf13/cobra"
 )
@@ -62,4 +63,24 @@ func collectVars(cmd *cobra.Command, md string, varFlags []string, noInput bool)
 		cterm.IsTerminal(uintptr(os.Stdout.Fd())) &&
 		cterm.IsTerminal(uintptr(os.Stdin.Fd()))
 	return vars.Collect(decls, overrides, interactive, time.Now())
+}
+
+// buildOutputPath expands {{name}} placeholders in an output path template
+// using values already collected by collectVars — so an interactively-typed
+// answer (e.g. a case caption typed into the form) can name the output file
+// without ever needing to pass it as --var, which would put it in shell
+// history. It also expands a leading "~": the user must quote the whole path
+// to protect the "{{" / "}}" from the shell, and that quoting also stops the
+// shell from expanding "~", so mdtypst has to do it instead.
+//
+// Each substituted value is slugged (see vars.Slug) before being spliced
+// into the path, which is what keeps a value like "../../etc/passwd" from
+// altering the path structure — see vars.ExpandPath for the full slugging
+// and error-case rules (undeclared placeholder, empty value).
+func buildOutputPath(md, outTemplate string, values map[string]string) (string, error) {
+	decls, err := vars.Declared(md)
+	if err != nil {
+		return "", err
+	}
+	return vars.ExpandPath(templateref.ExpandHome(outTemplate), values, decls)
 }
