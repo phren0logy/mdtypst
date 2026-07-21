@@ -43,7 +43,8 @@ are load-bearing; re-check if either dependency is upgraded.
 | `sys.inputs.pairs()`, `.starts-with()`, `.slice()`, `.fold()` exist | Confirmed. |
 | `str.replace` with a string pattern is literal, not regex; `$` in replacement is literal | Confirmed. |
 | `typst` splits `--input k=v` on the first `=`; duplicate keys are last-wins | Confirmed. |
-| `tinymist preview --input` accepts colon-bearing keys | **Unverified** — tinymist is not installed on the dev machine. One-command check before shipping; tinymist reimplements its own CLI. Only `mdtypst preview` is at risk; editor-integrated preview passes no inputs at all. |
+| `tinymist preview --input` accepts colon-bearing keys | Confirmed on tinymist build 2026-06-22. Both `tinymist compile` and `tinymist preview` accept them and surface them in `sys.inputs`; preview starts its servers without complaint. |
+| A `#let` method chain broken across lines continues the expression | **False.** In markup mode the expression ends at the newline and the `.filter(…)` lines render as literal text — silently, no error. The chain must be wrapped in parentheses (see below). |
 
 ## Design
 
@@ -101,11 +102,17 @@ document, and the result would depend on argv order. In an engagement letter tha
 numbers in a contract. One regex pass with a replacement function is order-independent, never
 re-expands, and makes "undeclared placeholder left literal" fall out for free:
 
+The outer parentheses below are **required**, not cosmetic. Without them the `#let` expression
+terminates at the first newline and the chained calls render as literal text in the PDF with
+no error raised — the failure mode is a document that silently contains its own source code.
+
 ```typst
-#let vars = sys.inputs.pairs()
-  .filter(kv => kv.at(0).starts-with("var:"))
-  .map(kv => (kv.at(0).slice(4), kv.at(1)))
-  .to-dict()
+#let vars = (
+  sys.inputs.pairs()
+    .filter(kv => kv.at(0).starts-with("var:"))
+    .map(kv => (kv.at(0).slice(4), kv.at(1)))
+    .to-dict()
+)
 
 #let fill(text, blank, escape) = text.replace(
   regex("\{\{([A-Za-z0-9_-]+)\}\}"),
@@ -312,8 +319,6 @@ builders. TTY detection matches `init`. `compile` skips all of it when no output
 
 ## Follow-on work (not in this spec)
 
-- Verify `tinymist preview` accepts colon-bearing `--input` keys before shipping (see Verified
-  assumptions).
 - Add the `vars:` block to `letters/engagement-letter.md` for `case`, `rate`, `advance`, and
   `engagement-fee`, replacing the literal values in the Fees and Advance sections with
   placeholders, and `Date:` with `{{today}}`. Private-repo edit, tracked separately.
