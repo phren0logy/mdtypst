@@ -63,9 +63,11 @@ func TestCompileDriverOnlyDoesNotPrompt(t *testing.T) {
 	dir := t.TempDir()
 	md := writeVarsDoc(t, dir)
 	c := NewRoot()
-	c.SetArgs([]string{"compile", md})
+	// Pass an invalid --var to prove validation is skipped in driver-only mode.
+	// The document declares only "case", not "csae"; validation would reject this.
+	c.SetArgs([]string{"compile", md, "--var", "csae=X"})
 	if err := c.Execute(); err != nil {
-		t.Fatalf("driver-only compile failed: %v", err)
+		t.Fatalf("driver-only compile must not validate --var; failed: %v", err)
 	}
 }
 
