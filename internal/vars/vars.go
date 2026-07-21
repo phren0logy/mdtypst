@@ -60,7 +60,7 @@ func parseRequired(varName, raw string) (bool, error) {
 	case "false", "no", "off", "0":
 		return false, nil
 	default:
-		return false, fmt.Errorf("vars: variable %q has invalid required value %q (want true/false)", varName, raw)
+		return false, fmt.Errorf("variable %q has invalid required value %q (want true/false)", varName, raw)
 	}
 }
 
@@ -188,11 +188,27 @@ func bodyOnly(mdPath, text string) (string, error) {
 	if block == "" {
 		return text, nil
 	}
-	if idx := strings.Index(text, block); idx >= 0 {
-		return text[idx+len(block):], nil
+	// frontmatter.Block normalizes line endings as it assembles the block
+	// (its readLine strips a trailing "\r\n" or "\n" and the builder rejoins
+	// with a bare "\n"), but text here is the raw file as read from disk,
+	// which keeps whatever line ending the document actually uses. On a
+	// CRLF-authored document the LF-normalized block is therefore never a
+	// byte-for-byte substring of the CRLF text, strings.Index would return
+	// -1, and the fail-open fallback below would return the FULL text
+	// (frontmatter included) — silently defeating the unused-variable check,
+	// since every declared variable's own "- name: foo" line would then
+	// self-satisfy the bare-name scan. Normalize a local copy of text the
+	// same way before searching, so the block is found regardless of the
+	// document's line endings. This normalized copy is only used to locate
+	// the split point; the returned body feeds bareNameRE.MatchString, whose
+	// \b word-boundary behavior is identical whether lines end in \n or
+	// \r\n (both are non-word characters either way).
+	normalized := strings.ReplaceAll(text, "\r\n", "\n")
+	if idx := strings.Index(normalized, block); idx >= 0 {
+		return normalized[idx+len(block):], nil
 	}
-	// Should not happen (block came from the same file), but fail open
-	// rather than silently under-scanning.
+	// Should not happen (block came from the same file, now normalized the
+	// same way), but fail open rather than silently under-scanning.
 	return text, nil
 }
 

@@ -605,3 +605,77 @@ No placeholders in the body.
 		t.Errorf("unused = %v, want empty (fmused is used in frontmatter)", unused)
 	}
 }
+
+// crlf converts every bare "\n" in s to "\r\n", producing a CRLF-authored
+// document from the same content used in the LF test cases below. This
+// mirrors the reviewer's repro: identical content, only line endings differ.
+func crlf(s string) string {
+	return strings.ReplaceAll(s, "\n", "\r\n")
+}
+
+// TestUnresolvedCRLFDeclaredButUnused pins the Finding 1 fix: bodyOnly must
+// still find the LF-normalized frontmatter block inside a CRLF-authored raw
+// file. Before the fix, strings.Index(text, block) always failed on a CRLF
+// document, the fail-open fallback returned the FULL text (frontmatter
+// included), and "neverused" would then spuriously self-match its own
+// "- name: neverused" declaration line, meaning this case never warned.
+func TestUnresolvedCRLFDeclaredButUnused(t *testing.T) {
+	md := writeMD(t, crlf("---\nvars:\n  - name: case\n  - name: neverused\n---\n\nRe: {{case}}, with no other mentions in the body.\n"))
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(undeclared) != 0 {
+		t.Errorf("undeclared = %v, want empty", undeclared)
+	}
+	if len(unused) != 1 || unused[0] != "neverused" {
+		t.Errorf("unused = %v, want [neverused]", unused)
+	}
+}
+
+// TestUnresolvedCRLFUsedInBody is the mirror case for a CRLF document: a
+// declared variable actually referenced via {{name}} in the body must not be
+// reported as unused.
+func TestUnresolvedCRLFUsedInBody(t *testing.T) {
+	md := writeMD(t, crlf("---\nvars:\n  - name: case\n---\n\nRe: {{case}}\n"))
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undeclared, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(undeclared) != 0 {
+		t.Errorf("undeclared = %v, want empty", undeclared)
+	}
+	if len(unused) != 0 {
+		t.Errorf("unused = %v, want empty (case is used in the body)", unused)
+	}
+}
+
+// TestUnresolvedCRLFOwnDeclarationDoesNotCountAsUse is the CRLF counterpart
+// of TestUnresolvedOwnDeclarationDoesNotCountAsUse: it pins that the
+// bare-name scan on a CRLF document still excludes the frontmatter block, so
+// a variable's own "- name: neverused" declaration line does not trivially
+// self-satisfy the unused check. This is exactly the self-match the body
+// restriction exists to prevent, and exactly what the CRLF bug silently
+// broke.
+func TestUnresolvedCRLFOwnDeclarationDoesNotCountAsUse(t *testing.T) {
+	md := writeMD(t, crlf("---\nvars:\n  - name: neverused\n---\n\nNo mention of it here.\n"))
+	decls, err := Declared(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, unused, err := Unresolved(md, decls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unused) != 1 || unused[0] != "neverused" {
+		t.Errorf("unused = %v, want [neverused]", unused)
+	}
+}
