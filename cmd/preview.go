@@ -52,7 +52,7 @@ Flags after -- are passed to tinymist, e.g.:
 			if err != nil {
 				return err
 			}
-			return typstcli.Preview(ref.Root, drv, filepath.Base(md), passthrough)
+			return typstcli.Preview(ref.Root, drv, filepath.Base(md), nil, passthrough)
 		},
 	}
 	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")

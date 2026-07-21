@@ -59,7 +59,7 @@ func newCompileCmd() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "Generated driver:", drv)
 				return nil
 			}
-			if err := typstcli.Compile(ref.Root, drv, out, filepath.Base(md)); err != nil {
+			if err := typstcli.Compile(ref.Root, drv, out, filepath.Base(md), nil); err != nil {
 				// typst already printed its diagnostics; keep our message terse.
 				return fmt.Errorf("typst could not compile %s", filepath.Base(md))
 			}

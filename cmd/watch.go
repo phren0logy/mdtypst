@@ -62,7 +62,7 @@ func newWatchCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), passthrough)
+			return typstcli.Watch(ref.Root, drv, out, filepath.Base(md), nil, passthrough)
 		},
 	}
 	c.Flags().StringVarP(&tmpl, "template", "t", "", "template (path or @package)")
