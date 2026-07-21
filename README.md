@@ -221,6 +221,7 @@ Your Markdown content here…
 | `bibliography` | path | `.bib` file → footnote citations (chicago-notes style) |
 | `signature` | map | `{ name, credentials: [...] }` → signature block at end |
 | `appendix` | path | Text file → appended as an appendix |
+| `vars` | list | Fillable template variables (see [Template variables](#template-variables) below) |
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
 
@@ -236,11 +237,14 @@ vars:
     prompt: "Re: (case caption)"
   - name: rate
     default: "750"
+  - name: attorney
+    prompt: "Retaining attorney"
+    required: true
 ---
 
 Re: {{case}}
 
-My rate is ${{rate}} per hour.
+My rate is ${{rate}} per hour, retained by {{attorney}}.
 ```
 
 ```bash
@@ -263,6 +267,19 @@ Leaving a form field empty keeps the declared default rather than blanking it;
 the only way to force a blank value for a variable with a `default:` is
 `--var name=`.
 
+Add `required: true` to a `vars:` entry (also accepts `"true"`, `yes`, `on`,
+and the false-y equivalents `false`/`no`/`off`, case-insensitively) to demand
+a non-empty value: from a non-empty `default:`, a non-empty `--var
+name=value`, or a non-empty interactive answer. On a TTY, the form refuses to
+submit a blank answer for a required field that has no default (a blank
+answer is still fine when a non-empty default is set — it just keeps the
+default). Without a TTY (`--no-input`, or piped input/output), a required
+variable left empty fails the command with `missing required variable(s):
+attorney, case` before typst ever runs, so no PDF is produced. An explicit
+`--var name=` (an empty override) on a required variable is always an error —
+asking for it to be required means an explicitly blank value doesn't get to
+slide through either.
+
 A few rules worth knowing:
 
 - **Blank values become a fill-in-by-hand underline** in the PDF, so you can
@@ -274,6 +291,15 @@ A few rules worth knowing:
   keeps a caption like `In re: Estate` from breaking the YAML; single quotes
   look like they'd work but corrupt the value instead (see Known limitations).
 - **An undeclared `{{foo}}`** is left in the document as-is, with a warning.
+- **A declared variable never referenced anywhere in the document** triggers a
+  "declared but never used" warning — but "used" means more than a `{{name}}`
+  placeholder. A document can consume a value another way, e.g. reading
+  `sys.inputs` directly in a raw-typst block, so the bare variable name
+  appearing anywhere in the document body as a whole word (word-boundary
+  matched, so a variable named `rate` isn't falsely "used" just because
+  `corporate` appears somewhere) also counts. The frontmatter's own `vars:`
+  declaration is excluded from this scan, so a variable's name doesn't
+  trivially match its own declaration line.
 
 Known limitations:
 
