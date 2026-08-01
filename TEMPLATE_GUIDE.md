@@ -74,6 +74,14 @@ template: @preview/cool-template:2.1.0
 
 A custom package template must export `template` from its entrypoint (helpers `signature-block` and `appendix` are always supplied by the bundled `@local/mdtypst` package).
 
+**`appendix()` signature changed.** It takes `title:` (the whole heading) where it
+previously took `subtitle:` (a suffix after a hardcoded `Appendix — `). A template
+calling it with `subtitle:` now silently gets the default heading, because the
+argument lands in no parameter. The default is `Appendix: Sources of Information`;
+set `appendix-title` in frontmatter to change it. The heading also carries a
+slugified label, so a Markdown cross-reference such as
+`[Appendix A: …](#appendix-a-…)` resolves to it.
+
 The bundled default template is installed as `@local/mdtypst:<version>` on first run (when missing).
 
 ## Writing a custom template
@@ -84,8 +92,11 @@ A custom template must be a `.typ` file that exports a function named `template`
 #let template(
   title: none,
   author: none,
+  subject: none,
   date: none,
+  show-author: true,
   show-cover: false,
+  section-page-breaks: false,
   show-toc: false,
   toc-depth: none,
   confidentiality: none,
@@ -124,13 +135,35 @@ A custom template must be a `.typ` file that exports a function named `template`
 The bundled `@local/mdtypst` template supports:
 
 - Cover page with optional letterhead column (`letterhead:` frontmatter)
-- Running header with title and page numbers (after the cover)
+- Running header naming the subject, or the author when no `subject:` is set, with page numbers (after the cover)
 - Table of contents (`show-toc: true`)
 - Confidentiality footer (`confidentiality:` frontmatter)
 - Signature block (`signature:` frontmatter)
-- Appendix section (`appendix:` frontmatter)
+- Appendix section (`appendix:`, titled by `appendix-title:`)
 - Bibliography with chicago-notes footnotes (`bibliography:` frontmatter)
 - PDF metadata (`set document` with title and author)
+- Page-breaking rules, below
+
+### Page breaking
+
+The template applies Butterick's page-break rules, so a document does not need
+manual breaks or blank-line padding.
+
+| Rule | How | Note |
+|---|---|---|
+| Widow and orphan control | `text(costs: (widow: 100%, orphan: 100%))` | Typst's default, stated explicitly. Butterick is undogmatic here: suppressing a widow leaves a gap at the foot of the page that can be worse than the widow |
+| Keep with next paragraph | `block(sticky: true)` on H1 and H2 | Butterick: *always* use this with headings, so one never sits alone at a page foot |
+| Keep lines together | `block(breakable: false)` on H1 and H2 | A heading that wraps to two lines cannot split. Applied to headings only — Butterick warns it is a blunt tool that opens gaps in long text |
+| Page break before | `section-page-breaks: true` | Off by default. `pagebreak(weak: true)`, so it collapses against the cover break rather than emitting a blank page |
+
+**A paragraph ending in a colon is bound to whatever follows it**, so an
+introducing line stays with its block quote, table, or list. Typst's `sticky`
+binds a block only to the one *after* it, and a show rule cannot look ahead, so a
+quotation can never bind itself to its own introduction — the introducing
+paragraph has to be the sticky one. The colon is the heuristic for finding it.
+This is an extension in the spirit of Butterick's rules, not one of his rules; a
+paragraph ending in a colon that introduces nothing is also made sticky, and the
+only consequence is that it cannot be the last block on a page.
 
 ## Frontmatter schema
 
@@ -150,6 +183,10 @@ All frontmatter keys use **kebab-case**:
 | `bibliography` | path | `.bib` file → chicago-notes footnote citations |
 | `signature` | map | `{ name, credentials: [...] }` → signature block |
 | `appendix` | path | Text file → appendix section |
+| `subject` | string | Person the document is about. Cover and running header, in place of the author |
+| `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
+| `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
+| `appendix-title` | string | Heading for the appendix. Default `Appendix: Sources of Information` |
 
 Path values are relative to the `.md` file.
 

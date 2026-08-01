@@ -74,9 +74,28 @@
 // file-content must be an already-read string (caller does read() in the driver,
 // so the path resolves relative to the .md, not relative to this lib file).
 // source: optional path string shown in error messages for easier debugging.
-#let appendix(file-content, subtitle: "Sources of Information", source: none) = {
+// GitHub-style heading slug, matching what cmarker generates for Markdown
+// headings: lowercased, spaces to hyphens, every other non-alphanumeric
+// dropped. A dropped character between two spaces therefore leaves "--",
+// exactly as cmarker does it.
+#let _slugify(s) = {
+  let out = ""
+  for c in lower(s).clusters() {
+    if c.match(regex("^[a-z0-9]$")) != none { out += c }
+    else if c == " " or c == "-" { out += "-" }
+  }
+  out
+}
+
+// title: the full appendix heading. Set from the document's `appendix-title`
+// frontmatter key when present, so a report can label it "Appendix A: ..." and
+// choose its own wording. The heading carries a slugified label so a Markdown
+// cross-reference, [Appendix A: ...](#appendix-a-...), resolves to it — the
+// heading is emitted here rather than by cmarker, so cmarker cannot label it.
+#let appendix(file-content, title: "Appendix: Sources of Information", source: none) = {
+  let subtitle = title
   if type(file-content) != str or file-content.trim() == "" {
-    heading(level: 1)[Appendix — #subtitle]
+    heading(level: 1)[#subtitle]
     if source != none {
       text(fill: red)[Error: appendix file is empty: #source]
     } else {
@@ -85,7 +104,7 @@
   } else {
     let file-lines = file-content.split("\n").filter(line => line.trim() != "")
     if file-lines.len() == 0 {
-      heading(level: 1)[Appendix — #subtitle]
+      heading(level: 1)[#subtitle]
       if source != none {
         text(fill: red)[Error: appendix file is empty: #source]
       } else {
@@ -93,7 +112,7 @@
       }
     } else {
       pagebreak()
-      heading(level: 1)[Appendix — #subtitle]
+      [#heading(level: 1)[#subtitle] #label(_slugify(subtitle))]
       columns(3, gutter: 1em)[
         #set text(font: mono-font, size: 8pt)
         #set list(indent: 1em)

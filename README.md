@@ -221,6 +221,10 @@ Your Markdown content here…
 | `bibliography` | path | `.bib` file → footnote citations (chicago-notes style) |
 | `signature` | map | `{ name, credentials: [...] }` → signature block at end |
 | `appendix` | path | Text file → appended as an appendix |
+| `subject` | string | Person the document is about. Shown on the cover and in the running header, in place of the author. Omit → the author is used |
+| `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
+| `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
+| `appendix-title` | string | Heading for the appendix. Default `Appendix: Sources of Information` |
 | `vars` | list | Fillable template variables (see [Template variables](#template-variables) below) |
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
