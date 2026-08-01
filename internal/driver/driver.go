@@ -97,7 +97,14 @@ var tmpl = template.Must(template.New("driver").Parse(
 #body
 
 #if "signature" in meta { signature-block(..meta.at("signature")) }
-#if "appendix" in meta { appendix(read(meta.at("appendix")), source: meta.at("appendix")) }
+// appendix-title is optional: when absent, appendix() supplies its own default.
+#if "appendix" in meta {
+  appendix(
+    read(meta.at("appendix")),
+    source: meta.at("appendix"),
+    ..if "appendix-title" in meta { (title: meta.at("appendix-title")) } else { (:) },
+  )
+}
 #if "bibliography" in meta {
   bibliography(meta.at("bibliography"), style: "chicago-notes", title: none, full: false)
 }

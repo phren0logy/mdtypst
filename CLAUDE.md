@@ -352,6 +352,10 @@ YAML frontmatter, **kebab-case** keys:
 | `bibliography` | path | `.bib` file → `#bibliography(style: "chicago-notes")` |
 | `signature` | map | `{ name, credentials: [...] }` → appended signature block |
 | `appendix` | path | Text file → appended as an appendix |
+| `subject` | string | Person the document is about. Shown on the cover and in the running header, in place of the author. Omit → the author is used |
+| `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
+| `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
+| `appendix-title` | string | Heading for the appendix. Default `Appendix: Sources of Information` |
 | `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value), `required` (bool, default `false` — must resolve to a non-empty value). Consumed by the CLI, never passed to the template. |
 
 Unknown keys are absorbed by the template's `..rest` sink and ignored.
@@ -543,7 +547,13 @@ mdtypst check
 #body
 
 #if "signature" in meta { signature-block(..meta.at("signature")) }
-#if "appendix" in meta { appendix(read(meta.at("appendix")), source: meta.at("appendix")) }
+#if "appendix" in meta {
+  appendix(
+    read(meta.at("appendix")),
+    source: meta.at("appendix"),
+    ..if "appendix-title" in meta { (title: meta.at("appendix-title")) } else { (:) },
+  )
+}
 #if "bibliography" in meta {
   bibliography(meta.at("bibliography"), style: "chicago-notes", title: none, full: false)
 }
