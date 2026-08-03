@@ -15,7 +15,11 @@ func TestRenderContainsImportsAndInputRead(t *testing.T) {
 		`#import "@local/mdtypst:0.1.0": signature-block, appendix`,
 		`read(sys.inputs.at("mdfile", default: "doc.md"))`,
 		`#show: doc.with(..meta)`,
-		`bibliography(meta.at("bibliography")`,
+		// Two substrings rather than one call-shaped literal: the call is wrapped
+		// across lines now that the style is selectable, and an assertion that
+		// pins formatting fails on a reflow while still passing on a deletion.
+		`#if "bibliography" in meta {`,
+		`meta.at("bibliography")`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("driver missing %q\n---\n%s", want, got)
@@ -169,5 +173,25 @@ func TestRenderIsIdenticalAcrossDocuments(t *testing.T) {
 	c := Render("@local/mdtypst:0.1.0", "other.md")
 	if strings.Replace(c, `"other.md"`, `"doc.md"`, 1) != a {
 		t.Error("drivers differ by more than the mdfile default")
+	}
+}
+
+func TestRenderBibliographyStyleIsOverridableAndDefaults(t *testing.T) {
+	// A house style can forbid the citation form chicago-notes produces, and a
+	// hardcoded style gave no way to comply. The key is optional: a document that
+	// never sets it must render exactly as it did before this was introduced.
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+
+	if !strings.Contains(got, `if "bibliography-style" in meta { meta.at("bibliography-style") }`) {
+		t.Errorf("driver must select bibliography-style when present, got:\n%s", got)
+	}
+	if !strings.Contains(got, `else { "chicago-notes" }`) {
+		t.Errorf("driver must fall back to chicago-notes when absent, got:\n%s", got)
+	}
+	// The old unconditional form must be gone, or the override is dead code that
+	// reads as working. This is the assertion that fails if someone "tidies" the
+	// conditional back into a literal.
+	if strings.Contains(got, `style: "chicago-notes"`) {
+		t.Errorf("driver still hardcodes the style; the override cannot take effect:\n%s", got)
 	}
 }
