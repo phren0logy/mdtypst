@@ -6,7 +6,15 @@ import (
 	"strings"
 )
 
-const Version = "0.1.0"
+// Version is the bundled Typst package's version. Bumping it here requires the
+// same bump in templates/typst.toml (pkgcache.TestVersionDrift asserts it).
+//
+// 0.2.0 marks a breaking template API change that shipped under 0.1.0 by
+// mistake: appendix()'s keyword was renamed subtitle → title. Package installs
+// no longer depend on this constant moving (pkgcache compares content), but a
+// user still running an older mdtypst that does key on it recovers from the
+// bump alone.
+const Version = "0.2.0"
 
 type Ref struct {
 	Import string // Typst import path for the driver's #import

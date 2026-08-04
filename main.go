@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	"charm.land/fang/v2"
@@ -13,10 +14,17 @@ import (
 var version = "dev" // overridden by -ldflags at release time
 
 func main() {
-	// Ensure the embedded @local/mdtypst template package is installed before
-	// any subcommand runs. Log a warning on error but continue — help/version
-	// don't need the package installed.
-	_ = pkgcache.Ensure()
+	// Ensure the embedded @local/mdtypst template package is installed, and
+	// refreshed when the installed copy no longer matches this build, before
+	// any subcommand runs. Warn on error but continue — help/version don't need
+	// the package installed. Say so on stderr when it actually wrote: a silent
+	// refresh is how a stale template goes unnoticed, and stderr keeps it out
+	// of anything piping stdout.
+	if res, err := pkgcache.Ensure(); err != nil {
+		fmt.Fprintln(os.Stderr, ui.Err.Render(ui.Cross+" template package: "+err.Error()))
+	} else if res.Wrote {
+		fmt.Fprintln(os.Stderr, ui.Info.Render(res.Summary()))
+	}
 
 	if err := fang.Execute(context.Background(), cmd.NewRoot(),
 		fang.WithVersion(version),

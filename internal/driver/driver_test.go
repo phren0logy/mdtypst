@@ -5,14 +5,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/phren0logy/mdtypst/internal/templateref"
 )
 
 func TestRenderContainsImportsAndInputRead(t *testing.T) {
-	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	// The template import is whatever the caller passes; the helper import is
+	// always the bundled package's own version, so it is asserted against the
+	// constant rather than against a literal that a version bump would falsify.
+	tplImport := "@local/mdtypst:0.1.0"
+	got := Render(tplImport, "doc.md")
 	for _, want := range []string{
 		`#import "@preview/cmarker:0.1.8"`,
-		`#import "@local/mdtypst:0.1.0": template as doc`,
-		`#import "@local/mdtypst:0.1.0": signature-block, appendix`,
+		`#import "` + tplImport + `": template as doc`,
+		`#import "@local/mdtypst:` + templateref.Version + `": signature-block, appendix`,
 		`read(sys.inputs.at("mdfile", default: "doc.md"))`,
 		`#show: doc.with(..meta)`,
 		// Two substrings rather than one call-shaped literal: the call is wrapped

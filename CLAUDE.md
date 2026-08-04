@@ -38,7 +38,7 @@ Requires `tinymist` in PATH. Re-renders on every save of the `.md`.
 ### Init and Check
 ```bash
 mdtypst init report.md    # Scaffold a starter document + its driver (interactive on TTY)
-mdtypst check             # Report whether template fonts are installed
+mdtypst check             # Report bundled-template-package state + font preflight
 ```
 
 ### Testing
@@ -59,14 +59,14 @@ cmd/
   watch.go                    # watch subcommand
   preview.go                  # preview subcommand (tinymist live browser preview)
   init.go                     # init subcommand (Huh interactive form on TTY)
-  check.go                    # check subcommand (font preflight table)
+  check.go                    # check subcommand (template-package state + font preflight table)
   resolve.go                  # resolveTemplate() — priority: flag > frontmatter > config > default
 internal/
   config/        config.go    # Read ~/.config/mdtypst/config.toml → template key
   frontmatter/   frontmatter.go  # Parse YAML frontmatter → template key
   templateref/   templateref.go  # Ref{Import, Root}, Resolve(), Version constant
   driver/        driver.go    # Render(), Path(), Write() — generate the .typ driver
-  pkgcache/      pkgcache.go  # Ensure() — install embedded template into Typst local packages
+  pkgcache/      pkgcache.go  # Ensure()/Inspect() — install or refresh the embedded template in Typst local packages
   typstcli/      typstcli.go  # CompileArgs/WatchArgs/PreviewArgs/Compile/Watch/Preview/Fonts/Available/TinymistAvailable
   fonts/         fonts.go     # Required/Missing/Table/Warn — font preflight
   scaffold/      scaffold.go  # Data/Default/Markdown/Write — mdtypst init scaffold
@@ -299,7 +299,7 @@ one `vars:` entry.
 
 ### First-Run Package Install
 
-`main.go` calls `pkgcache.Ensure()` before any subcommand runs. This installs the files from `templates/` (embedded via `go:embed`) only when the package is missing (i.e., `typst.toml` does not yet exist in the target directory). It is a no-op when already installed, so user edits to installed files are not clobbered. The target directory is:
+`main.go` calls `pkgcache.Ensure()` before any subcommand runs. It installs the files from `templates/` (embedded via `go:embed`) when the package is missing, and **refreshes them when the installed copy does not match the bundle byte for byte**. The target directory is:
 
 ```
 # Linux ($XDG_DATA_HOME if set, else ~/.local/share):
@@ -310,7 +310,19 @@ one `vars:` entry.
 
 If `TYPST_PACKAGE_PATH` is set, it overrides the default on every platform (`$TYPST_PACKAGE_PATH/local/mdtypst/<version>/`), matching the typst CLI's own handling of that variable; tests use it to isolate the package directory.
 
-The installed files are: `typst.toml`, `mdtypst.typ`, `template.typ`, `lib.typ`.
+The installed files are: `typst.toml`, `mdtypst.typ`, `template.typ`, `lib.typ`. Each is written through a sibling temp file and a rename, so a refresh never truncates a file a running `typst watch` is reading, and never writes through a symlink left in that directory. `typst.toml` is written last: a FIRST install interrupted partway therefore reads as missing, and a refresh interrupted partway reads as stale — either way the next run repairs it.
+
+**The presence of the version directory is deliberately not the test.** Keying on it means the template refreshes only when someone remembers to bump the package version, and that discipline failed once already: `appendix()`'s keyword was renamed `subtitle` → `title` under an unchanged `0.1.0`, so upgrading the binary kept a template it could no longer compile against, with an error (`unexpected argument: title`) that names the generated driver and neither the template nor the version. `Ensure` now compares content.
+
+API surface (`internal/pkgcache`):
+
+- `Ensure() (Result, error)` — install or refresh; `Result.Wrote` says whether it actually wrote, so "installed" and "found current" are distinguishable. `main.go` prints `Result.Summary()` on stderr when it wrote, and stays quiet when it did not.
+- `Inspect() (Result, error)` — the same determination with no writes; used by `mdtypst check`.
+- `Result.State` is `StateCurrent` / `StateMissing` / `StateStale`.
+- `Digest() (string, error)` — SHA-256 over the bundled package's names, lengths, and bytes in a fixed order.
+- `Dir() string` — the version directory.
+
+Two limits, both deliberate: the installed package is a managed mirror, so **hand edits to installed files are reverted on the next run** (customize by copying, per TEMPLATE_GUIDE.md); and files in that directory the bundle does not carry are left alone — the refresh replaces what it ships and deletes nothing else.
 
 `pkgcache.TestVersionDrift` asserts that `typst.toml`'s `version` field matches `templateref.Version`. When bumping the version, update `templateref.Version` in `internal/templateref/templateref.go`.
 
@@ -427,6 +439,8 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 
 ### Version bump checklist
 
+The bundled package's version is independent of the binary's release tag. Bump it whenever `templates/` changes in a way a document or a custom template can observe — a renamed or removed parameter is a major/minor bump, not a patch. Installs no longer depend on the bump (content comparison catches the change either way), but anyone still running an older mdtypst does.
+
 1. Update `templateref.Version` in `internal/templateref/templateref.go`
 2. Update `version` field in `templates/typst.toml` to match
 3. `go test ./...` — `TestVersionDrift` asserts they match
@@ -441,7 +455,7 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 3. Kebab-case parameter names match YAML frontmatter keys exactly
 4. File-path parameters (`bibliography`, `appendix`) are passed as strings; the driver resolves them
 5. The template receives decoded YAML values (native Typst types), not raw strings
-6. After changing `templates/`, run `go test ./internal/pkgcache/` to verify install integrity
+6. After changing `templates/`, run `go test ./internal/pkgcache/` to verify install integrity — and bump the package version if the change is observable from a document or a custom template (see Version bump checklist)
 
 ### When Modifying the CLI
 
@@ -468,12 +482,13 @@ Required secrets: `GITHUB_TOKEN`, `AUR_KEY`.
 - [ ] `preview` (generates driver, runs `tinymist preview`; clear error when tinymist is missing)
 - [ ] Driver compiles standalone without `--input` (basename `default:` in `sys.inputs.at`)
 - [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`); writes the driver beside the scaffold
-- [ ] `check` (font preflight table, exit 0 = all present, exit 1 = missing)
+- [ ] `check` (template-package state + font preflight table, exit 0 = all present, exit 1 = missing/stale package or missing fonts; note `main` refreshes the package before any subcommand, so a stale verdict here means the refresh could not be applied — e.g. an unwritable package directory)
 - [ ] Pass-through flags to typst (`-- --open`)
 - [ ] Non-.pdf output rejected with clear error
 - [ ] Error handling (missing files, invalid subcommands)
 - [ ] Driver never clobbers a hand-written `.typ` of the same stem
 - [ ] `TestVersionDrift` — `templateref.Version` matches `typst.toml`
+- [ ] A stale installed package (right version directory, different content) is refreshed, and a second run is a no-op
 
 ### Common Issues
 

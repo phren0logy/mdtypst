@@ -55,7 +55,7 @@ func TestCompileNoFrontmatterProducesPDF(t *testing.T) {
 		t.Skip("typst not installed")
 	}
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
-	if err := pkgcache.Ensure(); err != nil {
+	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
