@@ -170,6 +170,86 @@ func TestEnsureLeavesUnrelatedFilesAlone(t *testing.T) {
 	}
 }
 
+// TestEnsureRefreshesStaleManifest covers the manifest itself. typst.toml is
+// the file the install elects as its presence marker AND the file whose
+// `version` field typst matches against the directory name, so it is the one
+// file a comparison must not skip.
+func TestEnsureRefreshesStaleManifest(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("TYPST_PACKAGE_PATH", data)
+	if _, err := Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	toml := filepath.Join(data, "local", "mdtypst", templateref.Version, manifest)
+	fresh, err := os.ReadFile(toml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(toml, []byte(strings.Replace(string(fresh), `version = "`+templateref.Version+`"`, `version = "0.0.1"`, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Ensure()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.State != StateStale || !res.Wrote {
+		t.Errorf("a drifted %s must be stale: got state=%q wrote=%v", manifest, res.State, res.Wrote)
+	}
+	if got, _ := os.ReadFile(toml); string(got) != string(fresh) {
+		t.Errorf("%s was not refreshed: %q", manifest, got)
+	}
+}
+
+// TestInstallOrderWritesManifestLast pins the ordering the missing/complete
+// distinction depends on.
+func TestInstallOrderWritesManifestLast(t *testing.T) {
+	files, err := bundle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := installOrder(files)
+	if len(order) != len(files) {
+		t.Fatalf("installOrder returned %d names for %d files: %v", len(order), len(files), order)
+	}
+	if order[len(order)-1] != manifest {
+		t.Errorf("installOrder must write %s last, got %v", manifest, order)
+	}
+}
+
+// TestInstallDoesNotFollowSymlinks pins that a refresh replaces a package file
+// rather than writing through it. os.WriteFile would open through the link and
+// put the bundled bytes in a file this installer never created.
+func TestInstallDoesNotFollowSymlinks(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("TYPST_PACKAGE_PATH", data)
+	if _, err := Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(data, "local", "mdtypst", templateref.Version)
+	outside := filepath.Join(t.TempDir(), "not-ours.txt")
+	if err := os.WriteFile(outside, []byte("untouched"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lib := filepath.Join(base, "lib.typ")
+	if err := os.Remove(lib); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, lib); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(outside); err != nil || string(b) != "untouched" {
+		t.Errorf("the install wrote through a symlink: %s now contains %q (%v)", outside, b, err)
+	}
+	if fi, err := os.Lstat(lib); err != nil {
+		t.Fatal(err)
+	} else if fi.Mode()&os.ModeSymlink != 0 {
+		t.Error("lib.typ is still a symlink; the refresh did not replace it")
+	}
+}
+
 func TestInspectReportsMissing(t *testing.T) {
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	res, err := Inspect()

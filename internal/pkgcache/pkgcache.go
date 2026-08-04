@@ -16,8 +16,7 @@ import (
 )
 
 // manifest is the package file whose presence marks a version directory as
-// installed, and the last file an install writes — so an install interrupted
-// partway leaves a directory that reads as missing rather than as complete.
+// installed, and the last file an install writes — see installOrder.
 const manifest = "typst.toml"
 
 // State is the state of the installed package as found on disk, before Ensure
@@ -93,7 +92,9 @@ func dataDir() string {
 
 // bundle reads the embedded package into a name → content map. Keys are base
 // names, because the installer flattens the embedded tree into the version
-// directory.
+// directory. A collision is an error rather than a last-writer-wins overwrite:
+// adding templates/sub/lib.typ would otherwise silently displace
+// templates/lib.typ in both the digest and the install.
 func bundle() (map[string][]byte, error) {
 	files := map[string][]byte{}
 	err := fs.WalkDir(templates.FS, ".", func(p string, d fs.DirEntry, err error) error {
@@ -104,7 +105,11 @@ func bundle() (map[string][]byte, error) {
 		if err != nil {
 			return err
 		}
-		files[filepath.Base(p)] = b
+		name := filepath.Base(p)
+		if _, dup := files[name]; dup {
+			return fmt.Errorf("bundled template package has two files named %s (%s); the install flattens paths, so base names must be unique", name, p)
+		}
+		files[name] = b
 		return nil
 	})
 	return files, err
@@ -217,18 +222,62 @@ func install(target string, files map[string][]byte) error {
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return err
 	}
+	for _, n := range installOrder(files) {
+		if err := writeFile(filepath.Join(target, n), files[n]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// installOrder writes the manifest last. On a FIRST install that is what makes
+// an interruption safe: until typst.toml lands the directory reads as missing,
+// so the next run installs rather than trusting a half-written package. On a
+// refresh the manifest is already there and the ordering buys nothing — an
+// interrupted refresh reads as stale instead, which the content comparison
+// catches on the next run just the same.
+func installOrder(files map[string][]byte) []string {
 	var names []string
 	for _, n := range sortedNames(files) {
 		if n != manifest {
 			names = append(names, n)
 		}
 	}
-	// The manifest goes last: until it lands the directory reads as missing,
-	// so an install interrupted partway is retried rather than trusted.
-	for _, n := range append(names, manifest) {
-		if err := os.WriteFile(filepath.Join(target, n), files[n], 0o644); err != nil {
-			return err
-		}
+	if _, ok := files[manifest]; ok {
+		names = append(names, manifest)
 	}
-	return nil
+	return names
+}
+
+// writeFile writes b to path through a sibling temp file and a rename, rather
+// than truncating in place. Two reasons, both of which only became live once
+// installs started rewriting existing files:
+//
+//   - os.WriteFile opens THROUGH a symlink. A symlink left in the package
+//     directory would have had the bundled bytes written to whatever it points
+//     at — outside the directory, and outside anything this installer created.
+//     A rename replaces the directory entry instead.
+//   - A truncate-then-write is observable half-done. `typst watch` and
+//     `tinymist preview` hold long-lived readers on exactly these files while
+//     another mdtypst invocation may refresh them. A rename is atomic, so a
+//     reader sees either the old file or the new one.
+func writeFile(path string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".mdtypst-install-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name) // no-op once the rename below succeeds
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	// CreateTemp makes the file 0600; package files are world-readable.
+	if err := os.Chmod(name, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }

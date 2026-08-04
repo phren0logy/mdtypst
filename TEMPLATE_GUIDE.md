@@ -100,7 +100,9 @@ ones. That makes the installed directory a managed mirror of the binary:
   `template:` at the copy, as described above.
 - Files you add to that directory that mdtypst does not ship are left alone.
 - `mdtypst check` reports where the package lives, its version, and whether the
-  installed copy matches the running binary.
+  installed copy matches the running binary. The refresh has already run by then,
+  so a `stale` verdict means it could not be applied — check the directory's
+  permissions.
 
 ## Writing a custom template
 

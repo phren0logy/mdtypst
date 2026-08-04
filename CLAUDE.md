@@ -310,7 +310,7 @@ one `vars:` entry.
 
 If `TYPST_PACKAGE_PATH` is set, it overrides the default on every platform (`$TYPST_PACKAGE_PATH/local/mdtypst/<version>/`), matching the typst CLI's own handling of that variable; tests use it to isolate the package directory.
 
-The installed files are: `typst.toml`, `mdtypst.typ`, `template.typ`, `lib.typ`. `typst.toml` is written last, so an install interrupted partway reads as missing rather than as complete.
+The installed files are: `typst.toml`, `mdtypst.typ`, `template.typ`, `lib.typ`. Each is written through a sibling temp file and a rename, so a refresh never truncates a file a running `typst watch` is reading, and never writes through a symlink left in that directory. `typst.toml` is written last: a FIRST install interrupted partway therefore reads as missing, and a refresh interrupted partway reads as stale — either way the next run repairs it.
 
 **The presence of the version directory is deliberately not the test.** Keying on it means the template refreshes only when someone remembers to bump the package version, and that discipline failed once already: `appendix()`'s keyword was renamed `subtitle` → `title` under an unchanged `0.1.0`, so upgrading the binary kept a template it could no longer compile against, with an error (`unexpected argument: title`) that names the generated driver and neither the template nor the version. `Ensure` now compares content.
 
@@ -482,7 +482,7 @@ The bundled package's version is independent of the binary's release tag. Bump i
 - [ ] `preview` (generates driver, runs `tinymist preview`; clear error when tinymist is missing)
 - [ ] Driver compiles standalone without `--input` (basename `default:` in `sys.inputs.at`)
 - [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`); writes the driver beside the scaffold
-- [ ] `check` (template-package state + font preflight table, exit 0 = all present, exit 1 = missing or stale)
+- [ ] `check` (template-package state + font preflight table, exit 0 = all present, exit 1 = missing/stale package or missing fonts; note `main` refreshes the package before any subcommand, so a stale verdict here means the refresh could not be applied — e.g. an unwritable package directory)
 - [ ] Pass-through flags to typst (`-- --open`)
 - [ ] Non-.pdf output rejected with clear error
 - [ ] Error handling (missing files, invalid subcommands)
