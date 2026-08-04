@@ -43,7 +43,7 @@ func TestSplitFillAgreesWithCmarker(t *testing.T) {
 	// Isolate the typst local package dir so Ensure + the driver's
 	// @local/mdtypst helper import both resolve here.
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
-	if err := pkgcache.Ensure(); err != nil {
+	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 

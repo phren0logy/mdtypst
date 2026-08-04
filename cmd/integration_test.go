@@ -3,9 +3,11 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/phren0logy/mdtypst/internal/pkgcache"
+	"github.com/phren0logy/mdtypst/internal/templateref"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 )
 
@@ -17,7 +19,7 @@ func TestCompileExampleProducesPDF(t *testing.T) {
 	// TYPST_PACKAGE_PATH (not XDG_DATA_HOME) is used because the typst CLI
 	// honors it on every platform, including macOS where XDG paths are ignored.
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
-	if err := pkgcache.Ensure(); err != nil {
+	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 	wd, _ := os.Getwd()
@@ -43,7 +45,7 @@ func TestCompileCustomTemplateProducesPDF(t *testing.T) {
 	}
 	// Isolate the typst local package dir so Ensure + @local import resolve here.
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
-	if err := pkgcache.Ensure(); err != nil {
+	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -72,5 +74,75 @@ func TestCompileCustomTemplateProducesPDF(t *testing.T) {
 	fi, err := os.Stat(out)
 	if err != nil || fi.Size() == 0 {
 		t.Fatalf("expected non-empty PDF from custom template: %v", err)
+	}
+}
+
+// TestCompileRefreshesStaleTemplatePackage is the end-to-end regression test
+// for a template that changed its API under an unchanged package version. The
+// installed copy carries the pre-rename appendix() — appendix(subtitle: ...) —
+// while the driver this binary generates passes title:, which is the exact
+// shape that produced "unexpected argument: title" against a version directory
+// that was present and correctly named. The compile must fail before the
+// refresh and succeed after it.
+func TestCompileRefreshesStaleTemplatePackage(t *testing.T) {
+	if !typstcli.Available() {
+		t.Skip("typst not installed")
+	}
+	pkgRoot := t.TempDir()
+	t.Setenv("TYPST_PACKAGE_PATH", pkgRoot)
+	if _, err := pkgcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
+	lib := filepath.Join(pkgRoot, "local", "mdtypst", templateref.Version, "lib.typ")
+	fresh, err := os.ReadFile(lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := strings.Replace(string(fresh),
+		`#let appendix(file-content, title: "Appendix: Sources of Information", source: none)`,
+		`#let appendix(file-content, subtitle: "Sources of Information", source: none)`, 1)
+	if stale == string(fresh) {
+		t.Fatal("could not build a stale lib.typ: the appendix signature this test edits has moved; update the replacement above")
+	}
+	if err := os.WriteFile(lib, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// A document that reaches appendix(title: ...) — the driver only passes
+	// title: when appendix-title is set, which is why the defect is invisible
+	// to documents that take the default heading.
+	tmp := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmp, "sources.txt"), []byte("record-one.pdf\nrecord-two.pdf\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	md := filepath.Join(tmp, "doc.md")
+	body := "---\ntitle: \"Stale template\"\nappendix: \"sources.txt\"\nappendix-title: \"Appendix A: Records Reviewed\"\n---\n\n# Heading\n\nBody text.\n"
+	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "doc.pdf")
+
+	c := NewRoot()
+	c.SetArgs([]string{"compile", md, out})
+	if err := c.Execute(); err == nil {
+		t.Fatal("compile against the stale template package succeeded; the fixture no longer reproduces the defect")
+	}
+
+	res, err := pkgcache.Ensure()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.State != pkgcache.StateStale || !res.Wrote {
+		t.Fatalf("Ensure did not refresh the stale package: state=%q wrote=%v", res.State, res.Wrote)
+	}
+
+	c = NewRoot()
+	c.SetArgs([]string{"compile", md, out})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("compile after refresh failed: %v", err)
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("expected non-empty PDF after refresh: %v", err)
 	}
 }

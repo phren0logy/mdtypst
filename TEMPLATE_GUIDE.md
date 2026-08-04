@@ -74,15 +74,33 @@ template: @preview/cool-template:2.1.0
 
 A custom package template must export `template` from its entrypoint (helpers `signature-block` and `appendix` are always supplied by the bundled `@local/mdtypst` package).
 
-**`appendix()` signature changed.** It takes `title:` (the whole heading) where it
-previously took `subtitle:` (a suffix after a hardcoded `Appendix — `). A template
-calling it with `subtitle:` now silently gets the default heading, because the
-argument lands in no parameter. The default is `Appendix: Sources of Information`;
-set `appendix-title` in frontmatter to change it. The heading also carries a
-slugified label, so a Markdown cross-reference such as
-`[Appendix A: …](#appendix-a-…)` resolves to it.
+**`appendix()` signature changed in package version 0.2.0.** It takes `title:` (the
+whole heading) where it previously took `subtitle:` (a suffix after a hardcoded
+`Appendix — `). A template calling it with `subtitle:` now silently gets the
+default heading, because the argument lands in no parameter. The default is
+`Appendix: Sources of Information`; set `appendix-title` in frontmatter to change
+it. The heading also carries a slugified label, so a Markdown cross-reference such
+as `[Appendix A: …](#appendix-a-…)` resolves to it.
 
-The bundled default template is installed as `@local/mdtypst:<version>` on first run (when missing).
+This rename originally shipped under an unchanged `0.1.0`, which is how it went
+unnoticed: the installer keyed on the version directory's existence, so an
+upgraded binary kept the old template and emitted `unexpected argument: title`
+against the generated driver — an error naming neither the template nor the
+version. The version is now `0.2.0` and the installer compares content, so the
+same mistake would repair itself on the next run.
+
+## The bundled package on disk
+
+The bundled default template is installed as `@local/mdtypst:<version>` on first
+run, and refreshed on any later run whose bundled files differ from the installed
+ones. That makes the installed directory a managed mirror of the binary:
+
+- **Do not customize by editing the installed files** — the next run reverts them.
+  Copy the package (or just `template.typ`) somewhere of your own and point
+  `template:` at the copy, as described above.
+- Files you add to that directory that mdtypst does not ship are left alone.
+- `mdtypst check` reports where the package lives, its version, and whether the
+  installed copy matches the running binary.
 
 ## Writing a custom template
 

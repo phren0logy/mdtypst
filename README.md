@@ -71,7 +71,14 @@ sudo pacman -S tinymist
 
 ## First run
 
-On first use, mdtypst installs its bundled template package into Typst's local package directory — `~/.local/share/typst/packages/local/mdtypst/<version>/` on Linux (or `$XDG_DATA_HOME` if set), `~/Library/Application Support/typst/packages/local/mdtypst/<version>/` on macOS, or `$TYPST_PACKAGE_PATH/local/mdtypst/<version>/` if that variable is set. This is a no-op when the package is already present — it installs only when missing (e.g., first run or after a version upgrade).
+On first use, mdtypst installs its bundled template package into Typst's local package directory — `~/.local/share/typst/packages/local/mdtypst/<version>/` on Linux (or `$XDG_DATA_HOME` if set), `~/Library/Application Support/typst/packages/local/mdtypst/<version>/` on macOS, or `$TYPST_PACKAGE_PATH/local/mdtypst/<version>/` if that variable is set.
+
+Every later run compares the installed files against the ones the binary carries and rewrites them only when they differ, so upgrading mdtypst always leaves a template the binary can actually compile against. The comparison is on content, not on the version directory's existence: a template change that ships without a version bump would otherwise be kept silently, and the resulting error names the generated driver rather than the template (this happened — see `appendix()` in TEMPLATE_GUIDE.md). When it does rewrite, it says so on stderr; when it finds the package current it writes nothing and stays quiet. `mdtypst check` reports the package's location, version, and whether it is current.
+
+Two consequences worth knowing:
+
+- **The installed package is a managed mirror of the binary, not a customization surface.** Hand edits to the installed files are reverted on the next run. To customize, copy the package (or just the template) somewhere of your own and point `template:` at the copy — see TEMPLATE_GUIDE.md.
+- Files you add to that directory that the bundle does not carry are left alone; the refresh replaces what it ships and deletes nothing else.
 
 The driver Typst files import `@preview/cmarker:0.1.8`. Typst fetches this package from Typst Universe automatically on first compile (internet required). Subsequent runs work offline once the package is cached.
 
@@ -91,7 +98,7 @@ mdtypst check
 | `watch` | Generate a driver and run `typst watch` (edit the `.md`; PDF updates automatically) |
 | `preview` | Generate a driver and run `tinymist preview` — a live browser preview that re-renders on every save of the `.md` |
 | `init` | Scaffold a starter document and generate its driver (interactive on a TTY, non-interactive otherwise) |
-| `check` | Report whether the preferred fonts are installed |
+| `check` | Report the bundled template package's state (installed, current, where) and whether the preferred fonts are installed |
 
 **Options (compile, watch, and preview):**
 - `-t, --template FILE` — custom template (path or `@namespace/package:version`)
