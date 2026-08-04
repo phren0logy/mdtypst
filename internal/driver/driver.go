@@ -105,8 +105,24 @@ var tmpl = template.Must(template.New("driver").Parse(
     ..if "appendix-title" in meta { (title: meta.at("appendix-title")) } else { (:) },
   )
 }
+// bibliography-style is optional and defaults to the previous hardcoded value,
+// so a document that does not set it renders exactly as it did before. It takes
+// whatever bibliography() takes: a built-in style name or a path to a CSL
+// file, resolved like every other relative frontmatter path — against the
+// markdown's own directory, because that is where the driver is written.
+//
+// It exists because a citation style is a house-style decision, and a hardcoded
+// one gave no way to comply. A forensic report citing produced records wants
+// the file and the page and nothing else; chicago-notes emits a date slot that
+// renders "n.d." on every record, since a produced exhibit carries no
+// publication date to give it.
 #if "bibliography" in meta {
-  bibliography(meta.at("bibliography"), style: "chicago-notes", title: none, full: false)
+  bibliography(
+    meta.at("bibliography"),
+    style: if "bibliography-style" in meta { meta.at("bibliography-style") } else { "chicago-notes" },
+    title: none,
+    full: false,
+  )
 }
 `))
 
