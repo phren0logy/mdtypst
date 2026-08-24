@@ -137,22 +137,23 @@
   //                     headings only, never to body paragraphs: Butterick
   //                     warns it is a blunt tool that opens gaps in long text.
   set heading(numbering: none)
+  // Heading gaps are set via block above/below rather than v() inside the
+  // block: adjacent block spacing collapses to the larger value instead of
+  // summing, so a level-2 heading directly under a level-1 heading sits at the
+  // subordinate distance rather than at v(below) + inter-block gap + v(above).
+  // above/below spacing is also weak, so it vanishes at the top of a page and
+  // the old `if not section-page-breaks { v(1em) }` guard is unnecessary.
   show heading.where(level: 1): it => {
     // "page break before" — top-level sections start a new page in long
     // documents. weak: true collapses the break when one has just occurred
     // (after the cover, or at the document start), so no blank page appears.
     if section-page-breaks { pagebreak(weak: true) }
-    block(sticky: true, breakable: false)[
-      // Leading space is redundant when the section already starts a page.
-      #if not section-page-breaks { v(1em) }
+    block(sticky: true, breakable: false, above: 1.5em, below: 0.8em)[
       #text(font: heading-font, size: 12.5pt, weight: "semibold", tracking: caps-tracking, features: ("smcp",), number-type: "lining", it.body)
-      #v(0.3em)
     ]
   }
-  show heading.where(level: 2): it => block(sticky: true, breakable: false)[
-    #v(0.8em)
+  show heading.where(level: 2): it => block(sticky: true, breakable: false, above: 1em, below: 0.6em)[
     #text(font: heading-font, size: 12pt, weight: "regular", tracking: caps-tracking, features: ("smcp",), number-type: "lining", it.body)
-    #v(0.15em)
   ]
   show heading.where(level: 3): it => block(sticky: true)[
     #v(0.5em)
@@ -173,6 +174,14 @@
   show par: it => {
     if _plain(it.body).trim().ends-with(":") { block(sticky: true, it) } else { it }
   }
+
+  // Table rows hold together: cell content never splits across a page break,
+  // so a row that does not fit moves wholly to the next page — Butterick's
+  // "keep lines together", applied to tables. Typst has no conditional form
+  // ("break only when N+ lines would carry over"), so this is unconditional;
+  // the trade is that a single cell taller than a full page would overflow
+  // rather than break, so keep any one cell shorter than a page.
+  show table.cell: it => block(breakable: false, it)
 
   // Links. External URLs keep the accent color (the only cue a URL is clickable).
   // Internal references (e.g. a Markdown link to a heading, [text](#slug)) render
