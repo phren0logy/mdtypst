@@ -29,9 +29,17 @@
 ]
 
 // ---- Signature block ----
-#let signature-block(name: "", credentials: ()) = {
+#let signature-block(name: "", credentials: (), closing: "Respectfully Submitted,", signature-space: 0.6in) = {
+  // The spacer sits outside the unbreakable block so that only the closing,
+  // the wet-signature gap, and the name lines must fit on the page — keeping
+  // the signature attached to the closing text instead of jumping to a fresh
+  // page. `signature-space` leaves room for the
+  // handwritten signature above the rule; `closing` and the gap are overridable
+  // from the frontmatter's signature mapping.
+  v(2em, weak: true)
   block(breakable: false)[
-    #v(2em)
+    #closing
+    #v(signature-space)
     #line(length: 2.5in, stroke: signature-line-thickness)
     #name \
     #for credential in credentials {
