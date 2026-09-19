@@ -487,3 +487,17 @@ template = "~/templates/default.typ"
 ```
 
 See `config.toml.example` for all options.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+The bundled Typst template (`templates/`) is MIT under the same terms; no font
+files are distributed with mdtypst. The MBType faces named by the default
+template (Equity, Concourse, Triplicate) are Matthew Butterick's commercial
+fonts and must be licensed and installed separately — mdtypst only asks Typst
+for them by name.
+
+Every module in the dependency tree is MIT, BSD-2/3-Clause, or Apache-2.0
+(`github.com/spf13/cobra`, `gopkg.in/yaml.v3`, and — on Windows builds —
+`github.com/inconshreveable/mousetrap`). Nothing is copyleft.
