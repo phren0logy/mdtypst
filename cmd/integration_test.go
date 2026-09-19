@@ -12,10 +12,26 @@ import (
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 )
 
-func TestCompileExampleProducesPDF(t *testing.T) {
-	if !typstcli.Available() {
-		t.Skip("typst not installed")
+// requireTypst skips when typst is absent — except under MDTYPST_REQUIRE_TYPST,
+// where it fails instead.
+//
+// Every font test in this file needs the real binary, so a CI job whose typst
+// setup step silently failed would report a green run with zero coverage of
+// the thing this suite exists to protect. CI sets the variable; a developer
+// without typst still gets a skip.
+func requireTypst(t *testing.T) {
+	t.Helper()
+	if typstcli.Available() {
+		return
 	}
+	if os.Getenv("MDTYPST_REQUIRE_TYPST") != "" {
+		t.Fatal("typst is not on PATH and MDTYPST_REQUIRE_TYPST is set: the toolchain setup did not run, so these tests would have been skipped silently")
+	}
+	t.Skip("typst not installed")
+}
+
+func TestCompileExampleProducesPDF(t *testing.T) {
+	requireTypst(t)
 	// Isolate the typst local package dir so Ensure + @local import resolve here.
 	// TYPST_PACKAGE_PATH (not XDG_DATA_HOME) is used because the typst CLI
 	// honors it on every platform, including macOS where XDG paths are ignored.
@@ -41,9 +57,7 @@ func TestCompileExampleProducesPDF(t *testing.T) {
 // compilation still succeeds because helpers are always pulled from the bundled
 // @local/mdtypst package rather than from the custom template.
 func TestCompileCustomTemplateProducesPDF(t *testing.T) {
-	if !typstcli.Available() {
-		t.Skip("typst not installed")
-	}
+	requireTypst(t)
 	// Isolate the typst local package dir so Ensure + @local import resolve here.
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if _, err := pkgcache.Ensure(); err != nil {
@@ -86,9 +100,7 @@ func TestCompileCustomTemplateProducesPDF(t *testing.T) {
 // that was present and correctly named. The compile must fail before the
 // refresh and succeed after it.
 func TestCompileRefreshesStaleTemplatePackage(t *testing.T) {
-	if !typstcli.Available() {
-		t.Skip("typst not installed")
-	}
+	requireTypst(t)
 	pkgRoot := t.TempDir()
 	t.Setenv("TYPST_PACKAGE_PATH", pkgRoot)
 	if _, err := pkgcache.Ensure(); err != nil {
@@ -166,9 +178,7 @@ const fontProbeTemplate = `#let template(..args, body) = {
 }`
 
 func TestCompileWarnsWhenARequestedFontIsMissing(t *testing.T) {
-	if !typstcli.Available() {
-		t.Skip("typst not installed")
-	}
+	requireTypst(t)
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
@@ -201,12 +211,12 @@ func TestCompileWarnsWhenARequestedFontIsMissing(t *testing.T) {
 	}
 }
 
-// --strict-fonts is the surface for an unattended caller: a warning it may
-// never read is no protection, an exit status is.
-func TestCompileStrictFontsFailsOnSubstitution(t *testing.T) {
-	if !typstcli.Available() {
-		t.Skip("typst not installed")
-	}
+// --require-font is the surface for an unattended caller compiling against a
+// template mdtypst does not know: a warning it may never read is no
+// protection, an exit status is. The probe family cannot exist anywhere, so
+// the gate must trip against the real typst.
+func TestCompileRequireFontFailsOnRealTypst(t *testing.T) {
+	requireTypst(t)
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
@@ -226,22 +236,24 @@ func TestCompileStrictFontsFailsOnSubstitution(t *testing.T) {
 	var stderr bytes.Buffer
 	c := NewRoot()
 	c.SetErr(&stderr)
-	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath, "--strict-fonts"})
+	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath, "--require-font", fontProbeFamily})
 	err := c.Execute()
 	if err == nil {
-		t.Fatal("--strict-fonts must fail when a requested font family was unavailable")
+		t.Fatal("--require-font must fail when the named family was unavailable")
 	}
-	if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(fontProbeFamily)) {
-		t.Errorf("--strict-fonts error should name the family; got %q", err)
+	if !strings.Contains(err.Error(), fontProbeFamily) {
+		t.Errorf("--require-font error should name the family; got %q", err)
+	}
+	// The rejected document must not be sitting at the caller's path.
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("a refused document was left at the caller's output path")
 	}
 }
 
-// The other half of the contract: a compile whose fonts all resolve must not
-// invent a warning, and --strict-fonts must not fail it.
-func TestCompileStrictFontsPassesWhenEveryFamilyResolves(t *testing.T) {
-	if !typstcli.Available() {
-		t.Skip("typst not installed")
-	}
+// The other half of the contract, against the real binary: a compile whose
+// fonts all resolve must not invent a note, and neither gate may fail it.
+func TestCompileGatesPassWhenEveryFamilyResolves(t *testing.T) {
+	requireTypst(t)
 	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
 	if _, err := pkgcache.Ensure(); err != nil {
 		t.Fatal(err)
@@ -263,11 +275,14 @@ func TestCompileStrictFontsPassesWhenEveryFamilyResolves(t *testing.T) {
 	var stderr bytes.Buffer
 	c := NewRoot()
 	c.SetErr(&stderr)
-	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath, "--strict-fonts"})
+	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath, "--require-font", "Equity OT A"})
 	if err := c.Execute(); err != nil {
-		t.Fatalf("--strict-fonts must not fail a compile with no unresolved families: %v\nstderr: %s", err, stderr.String())
+		t.Fatalf("no family was unresolved, so no gate may fail: %v\nstderr: %s", err, stderr.String())
 	}
-	if strings.Contains(stderr.String(), "font substitution") {
-		t.Errorf("unexpected substitution warning: %q", stderr.String())
+	if strings.Contains(stderr.String(), "fonts: typst did not find") {
+		t.Errorf("unexpected substitution note: %q", stderr.String())
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("expected a non-empty PDF at the destination: %v", err)
 	}
 }

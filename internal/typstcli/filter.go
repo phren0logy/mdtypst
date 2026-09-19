@@ -9,9 +9,9 @@ import (
 
 // fontWarningPrefix is the fixed part of typst's per-family fallback warning.
 //
-// MEASURED (typst 0.15.1, `typst compile --diagnostic-format short`): typst
-// emits one line per font family it could not resolve, for every entry of a
-// `font:` list, whether or not a later entry in the same list matched:
+// MEASURED (typst 0.15.1 9dfd3a08, `typst compile --diagnostic-format short`):
+// typst emits one line per font family it could not resolve, for every entry of
+// a `font:` list, whether or not a later entry in the same list matched:
 //
 //	t.typ:1:16: warning: unknown font family: georgia
 //	t.typ:1:16: warning: unknown font family: times new roman
@@ -21,6 +21,14 @@ import (
 // family name several times. There is no separate "substituted X for Y"
 // diagnostic and the exit status stays 0, so these lines are the ONLY signal
 // that the PDF is not in the typeface the template asked for.
+//
+// MEASURED, and load-bearing for everything built on top: a chain where NOTHING
+// resolves produces stderr that is byte-identical IN SHAPE to a chain where a
+// later entry matched — one line per unresolved entry, exit 0, and no line
+// naming the face that was actually used. The family list therefore cannot
+// distinguish "fell through to nothing" from "the fallback worked", and no gate
+// may be built on the bare presence of these lines. See
+// fonts.Missing/RequireUnresolved for the two questions that CAN be answered.
 const fontWarningPrefix = "warning: unknown font family: "
 
 // fontWarningRe extracts the family name from a short-format warning line.
@@ -28,57 +36,68 @@ const fontWarningPrefix = "warning: unknown font family: "
 // typst lowercases the family name it echoes back.
 var fontWarningRe = regexp.MustCompile(`warning: unknown font family:\s*(\S.*?)\s*$`)
 
-// fontWarnings collects the font families typst reported as unresolvable.
+// fontishRe matches a typst diagnostic that is talking about fonts but that
+// fontWarningRe could not parse into a family name.
 //
-// It exists because those lines used to be dropped on the floor. The stated
-// reason was noise — and the noise is real: on a machine that HAS the primary
-// MBType faces installed, the template's Windows/macOS fallback entries
-// (Georgia, Arial, Times New Roman, Courier New) are still unresolvable, so a
-// perfectly good compile printed four warnings every time. But dropping them
-// also hid the case that matters: when NO entry in a chain resolves, the
-// document silently renders in one of typst's embedded faces, with exit 0 and
-// nothing on stderr. A signed report in the wrong typeface is not noise.
+// It exists so the recogniser cannot fail open. Everything above is a positive
+// string match on wording typst is free to change in any release; if it does,
+// fontWarningRe stops matching, the family list comes back empty, and a caller
+// asking "was any font missing?" is told no. That is the exact failure this
+// package was written to close, reintroduced by a typo upstream. So a line that
+// looks font-related and did not parse is captured separately and treated as an
+// unanswerable question rather than as an answer of "nothing wrong". It is
+// deliberately broad — "family" alone matches — because a false positive costs
+// a refusal a caller can see, while a false negative costs a silent wrong PDF.
+var fontishRe = regexp.MustCompile(`(?i)\b(?:warning|error)\b.*\b(?:font|fonts|typeface|typefaces|family|families)\b`)
+
+// fontDiagnostics collects what typst said about fonts on stderr.
+//
+// The lines it captures used to be dropped on the floor. The stated reason was
+// noise — and the noise is real: on a machine that HAS the primary MBType faces
+// installed, the template's Windows/macOS fallback entries (Georgia, Arial,
+// Times New Roman, Courier New) are still unresolvable, so a perfectly good
+// compile printed four warnings every time. But dropping them also hid the case
+// that matters: when NO entry in a chain resolves, the document silently
+// renders in one of typst's embedded faces, with exit 0 and nothing on stderr.
 //
 // The filter is therefore narrowed rather than removed: it still keeps the
 // per-entry lines off stderr, but only because it has captured every family
-// name first and the caller re-emits them as one deduplicated summary. Nothing
-// is discarded that is not preserved somewhere else.
-type fontWarnings struct {
+// name first and the caller re-emits them as one summary. Nothing is discarded
+// that is not preserved somewhere else.
+type fontDiagnostics struct {
 	seen     map[string]bool
 	families []string
+	unparsed []string
 }
 
-func newFontWarnings() *fontWarnings {
-	return &fontWarnings{seen: map[string]bool{}}
+func newFontDiagnostics() *fontDiagnostics {
+	return &fontDiagnostics{seen: map[string]bool{}}
 }
 
-// consume reports whether line is an "unknown font family" warning, recording
-// the family name (first-seen order, deduplicated) when it is. A true return
-// means the line has been captured and the caller may keep it off stderr.
-func (c *fontWarnings) consume(line string) bool {
-	if !strings.Contains(line, fontWarningPrefix) {
-		return false
+// consume reports whether line has been captured in full and may therefore be
+// kept off stderr. A font-related line that could not be parsed is recorded as
+// unparsed AND returns false, so it still reaches the user verbatim.
+func (c *fontDiagnostics) consume(line string) bool {
+	trimmed := strings.TrimRight(line, "\r\n")
+	if m := fontWarningRe.FindStringSubmatch(trimmed); m != nil {
+		family := m[1] // non-empty: the pattern requires a leading \S
+		if !c.seen[family] {
+			c.seen[family] = true
+			c.families = append(c.families, family)
+		}
+		return true
 	}
-	m := fontWarningRe.FindStringSubmatch(strings.TrimRight(line, "\r\n"))
-	if m == nil {
-		// The phrase is present but the line does not have the shape we know
-		// how to summarize (a long-format diagnostic, say). Let it through
-		// verbatim rather than swallow a warning we cannot re-emit.
-		return false
+	if strings.TrimSpace(trimmed) != "" && fontishRe.MatchString(trimmed) {
+		c.unparsed = append(c.unparsed, strings.TrimSpace(trimmed))
 	}
-	family := m[1]
-	if family == "" {
-		return false
-	}
-	if !c.seen[family] {
-		c.seen[family] = true
-		c.families = append(c.families, family)
-	}
-	return true
+	return false
 }
 
 // Families returns the unresolvable font families in first-seen order.
-func (c *fontWarnings) Families() []string { return c.families }
+func (c *fontDiagnostics) Families() []string { return c.families }
+
+// Unparsed returns the font-related diagnostics this package could not read.
+func (c *fontDiagnostics) Unparsed() []string { return c.unparsed }
 
 // filterWriter writes to w, dropping whole lines for which drop returns true.
 // It buffers partial lines across Writes so it works with streamed output.

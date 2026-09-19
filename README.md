@@ -269,7 +269,8 @@ never saved to disk — only the PDF is.
 |------|--------|
 | `--var name=value` | Pre-fill or skip one prompt (repeatable). Note: lands in shell history. |
 | `--no-input` | Skip the form; use declared defaults and leave the rest blank. |
-| `--strict-fonts` | Exit non-zero if typst could not find every font family the document requested. See [Fonts](#fonts). |
+| `--strict-fonts` | Exit non-zero if a typographic role resolved to no installed font, or a font diagnostic could not be read. See [Fonts](#fonts). |
+| `--require-font NAME` | Exit non-zero if that exact family was unavailable (repeatable). See [Fonts](#fonts). |
 
 `{{today}}` is always available (`July 20, 2026`) without being declared, but
 only in documents that declare at least one `vars:` entry — a document with no
@@ -452,27 +453,51 @@ exits 0. The only trace is a warning per unresolvable family on stderr.
 `mdtypst compile` collects those warnings and prints one deduplicated line:
 
 ```
-font substitution: typst could not find georgia, times new roman, arial, courier new — text requesting those families was rendered in another face; run `mdtypst check`
+fonts: typst did not find "courier new", "georgia", "times new roman", "arial" — each font list falls through to its next entry; run `mdtypst check` to see which roles resolved
 ```
 
-On a machine that has the MBType fonts installed this line is expected and
-harmless: the template's chains deliberately name Windows and macOS faces that
-will not all be present anywhere. It becomes serious when it names a *primary*
-family, because then the role fell through to a generic face. `mdtypst check`
-tells you which roles are actually affected.
+This line is normal. The template's chains name Windows and macOS faces on
+purpose, so some entry is unavailable on every machine. It is an observation,
+not an alarm — and deliberately not a verdict, because typst's output cannot
+support one: **a chain where nothing resolved produces exactly the same
+warnings as a chain whose fallback worked.** Neither the number of lines nor
+the names in them tell you whether the document came out right.
 
-For an unattended caller — a pipeline that compiles a document someone signs —
-a warning is not protection. Use `--strict-fonts`:
+Two questions *can* be answered exactly, and each has a flag.
+
+#### `--strict-fonts` — did a typographic role resolve to nothing?
 
 ```bash
 mdtypst compile report.md report.pdf --strict-fonts
 ```
 
-It exits non-zero if typst could not find *every* family the document
-requested, so it will trip on the default template unless all of Georgia,
-Arial, Times New Roman and Courier New are installed alongside the MBType
-faces. That is the intended strictness for a signed document: either the PDF
-uses exactly the typefaces the template named, or the command fails.
+Exits non-zero if any role (Body, Headings, Cover title, Monospace) has no
+installed font, which is the question a pipeline compiling a document someone
+signs actually asks. It is answered from `typst fonts`, not from the warning
+text, so the normal line above never trips it: on a machine with the MBType
+faces installed, `--strict-fonts` passes.
+
+It also refuses if a font-related diagnostic could not be parsed. The family
+list is built by matching typst's wording; if a release rephrases it the list
+silently empties, and a gate that read that as "nothing wrong" would fail open
+into the exact defect this reporting exists to prevent. Unreadable lines are
+quoted in the error so the parser can be fixed.
+
+The role table describes the *bundled* template's chains, so with `-t` it
+cannot apply. `--strict-fonts` says so and checks only the readability rule.
+
+#### `--require-font NAME` — was this exact family available?
+
+```bash
+mdtypst compile report.md report.pdf --require-font "Equity OT A" --require-font "Concourse OT 3"
+```
+
+Repeatable. Exits non-zero if typst could not find that family. It needs no
+knowledge of the template, so it is the gate for a custom one.
+
+A rejected document is never left at the output path: typst compiles to a
+scratch file beside the destination and it is moved into place only once the
+compile and the gates have passed.
 
 ## Limitations
 

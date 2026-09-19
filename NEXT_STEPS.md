@@ -54,7 +54,8 @@ Nothing is published yet. To ship v0.1.0:
   unresolvable family per span. `compile` collapses them into a single `font substitution:` line
   (it passes `--diagnostic-format short`; watch uses the multi-line "human" format, which is
   harder to line-filter cleanly). Neither one hides them any more. Acceptable for an interactive
-  session; `--strict-fonts` exists for unattended ones and is `compile`-only.
+  session; `--strict-fonts` and `--require-font` exist for unattended ones and are
+  `compile`-only.
 - The bash tool (pre-rewrite) is preserved at the `bash-final` git tag.
 
 ## References

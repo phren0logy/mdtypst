@@ -72,20 +72,67 @@ func Warn(installed []string) string {
 	return ui.Err.Render("no installed font for: " + strings.Join(miss, ", "))
 }
 
-// SubstitutionWarning renders what typst actually reported during a compile.
+// quoteAll renders families as quoted, comma-separated items. Quoting is not
+// decoration: a family name may itself contain a comma, and a bare `", "` join
+// makes one family indistinguishable from two.
+func quoteAll(names []string) string {
+	q := make([]string, len(names))
+	for i, n := range names {
+		q[i] = `"` + n + `"`
+	}
+	return strings.Join(q, ", ")
+}
+
+// SubstitutionNote renders what typst reported about fonts during a compile.
 //
-// This is deliberately an observation, not a verdict. Warn (above) is a
-// preflight against the roles this package knows about, so it says nothing
-// about a custom template and nothing about what the compile did. This one is
-// the compile's own account of itself: these are the families typst looked for
-// and did not find, so any text asking for them came out in something else.
-// Whether that something else is acceptable depends on the chain, which is why
-// the line points at `mdtypst check` rather than guessing.
-func SubstitutionWarning(unresolved []string) string {
+// It is an observation with no verdict attached, and it is styled as
+// information rather than as an error, because on the default template it is
+// printed on every correct run: the chains name Windows and macOS faces on
+// purpose, so some entry is always unavailable. An alarm that sounds every
+// time is the noise the original stderr filter was built to suppress, and
+// re-raising it in red would only have reworded that problem.
+//
+// It also declines to say what the text was rendered in. typst does not report
+// that, and a chain that fell through to nothing produces the same lines as a
+// chain whose fallback worked — so the honest note names the families that were
+// missing and points at the two checks that can actually answer the question.
+//
+// produced tells it whether a PDF exists: claiming anything "was rendered" is
+// false when the compile failed before writing one.
+func SubstitutionNote(unresolved []string, produced bool) string {
 	if len(unresolved) == 0 {
 		return ""
 	}
-	return ui.Err.Render("font substitution: typst could not find " +
-		strings.Join(unresolved, ", ") +
-		" — text requesting those families was rendered in another face; run `mdtypst check`")
+	if !produced {
+		return ui.Info.Render("fonts: typst did not find " + quoteAll(unresolved) +
+			" (reported for completeness; the compile failed, so no PDF was written)")
+	}
+	return ui.Info.Render("fonts: typst did not find " + quoteAll(unresolved) +
+		" — each font list falls through to its next entry; run `mdtypst check` to see which roles resolved")
 }
+
+// RequireUnresolved returns the families in required that typst could not find,
+// matched case-insensitively because typst lowercases the names it echoes back.
+//
+// This is the one question the unresolved-family list answers exactly: was
+// family X available? It needs no knowledge of the template, so it is the gate
+// that works for a custom one, where the Roles table above is blind.
+func RequireUnresolved(unresolved, required []string) []string {
+	if len(required) == 0 {
+		return nil
+	}
+	lower := make(map[string]bool, len(unresolved))
+	for _, u := range unresolved {
+		lower[strings.ToLower(strings.TrimSpace(u))] = true
+	}
+	var missing []string
+	for _, r := range required {
+		if lower[strings.ToLower(strings.TrimSpace(r))] {
+			missing = append(missing, r)
+		}
+	}
+	return missing
+}
+
+// Quote exposes quoteAll for callers rendering the same kind of list.
+func Quote(names []string) string { return quoteAll(names) }

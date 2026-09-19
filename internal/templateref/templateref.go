@@ -21,6 +21,14 @@ type Ref struct {
 	Root   string // typst --root directory
 }
 
+// IsBundled reports whether this ref points at the template package mdtypst
+// ships. It matters to anything reasoning about the template's font chains:
+// the role table in internal/fonts describes THIS template and nothing else,
+// so a check built on it is only meaningful when IsBundled is true.
+func (r Ref) IsBundled() bool {
+	return r.Import == "@local/mdtypst:"+Version
+}
+
 // Resolve maps a template spec (flag/frontmatter/config value, possibly empty)
 // plus the markdown's directory to a driver import path and a --root dir.
 func Resolve(spec, mdDir string) (Ref, error) {

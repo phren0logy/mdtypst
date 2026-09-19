@@ -33,16 +33,60 @@ func TestTitleRoleSatisfiedByFallback(t *testing.T) {
 	}
 }
 
-// SubstitutionWarning is the only thing a caller sees when typst falls back, so
-// it has to name every family and stay empty when nothing was substituted.
-func TestSubstitutionWarning(t *testing.T) {
-	if got := SubstitutionWarning(nil); got != "" {
-		t.Errorf("SubstitutionWarning(nil) = %q, want empty", got)
+// SubstitutionNote is what a caller sees on a normal compile, so it has to
+// name every family, stay empty when nothing was substituted, and — the part
+// that matters — stop short of claiming what the text was rendered in. typst
+// does not report that, and a chain that fell through to nothing produces the
+// same lines as one whose fallback worked.
+func TestSubstitutionNote(t *testing.T) {
+	if got := SubstitutionNote(nil, true); got != "" {
+		t.Errorf("SubstitutionNote(nil) = %q, want empty", got)
 	}
-	got := SubstitutionWarning([]string{"equity ot a", "georgia"})
-	for _, want := range []string{"equity ot a", "georgia", "font substitution"} {
+	got := SubstitutionNote([]string{"equity ot a", "georgia"}, true)
+	for _, want := range []string{"equity ot a", "georgia", "mdtypst check"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("SubstitutionWarning missing %q; got %q", want, got)
+			t.Errorf("SubstitutionNote missing %q; got %q", want, got)
 		}
+	}
+	if strings.Contains(got, "was rendered in another face") {
+		t.Errorf("note still claims to know the substituted face: %q", got)
+	}
+}
+
+// A PDF that was never written cannot have been rendered in anything.
+func TestSubstitutionNoteAdaptsWhenNoPDFWasProduced(t *testing.T) {
+	got := SubstitutionNote([]string{"georgia"}, false)
+	if !strings.Contains(got, "no PDF was written") {
+		t.Errorf("note should say no PDF exists; got %q", got)
+	}
+	if strings.Contains(got, "falls through") {
+		t.Errorf("note should not describe rendering when nothing was rendered; got %q", got)
+	}
+}
+
+// A family name may contain a comma, so an unquoted `", "` join makes one
+// family indistinguishable from two.
+func TestSubstitutionNoteQuotesFamilies(t *testing.T) {
+	got := SubstitutionNote([]string{"Frutiger 45, Light"}, true)
+	if !strings.Contains(got, `"Frutiger 45, Light"`) {
+		t.Errorf("families must be quoted; got %q", got)
+	}
+}
+
+// RequireUnresolved is the gate that works against a custom template, where
+// the Roles table above describes nothing relevant.
+func TestRequireUnresolved(t *testing.T) {
+	unresolved := []string{"equity ot a", "georgia"}
+	if got := RequireUnresolved(unresolved, nil); got != nil {
+		t.Errorf("no requirements should yield no failures; got %v", got)
+	}
+	// typst lowercases the names it echoes back, so matching must ignore case.
+	got := RequireUnresolved(unresolved, []string{"Equity OT A", "Concourse OT 3"})
+	if len(got) != 1 || got[0] != "Equity OT A" {
+		t.Errorf("RequireUnresolved = %v, want [Equity OT A]", got)
+	}
+	// A family that resolved is not a failure.
+	if got := RequireUnresolved(unresolved, []string{"Concourse OT 3"}); len(got) != 0 {
+		t.Errorf("RequireUnresolved = %v, want none", got)
 	}
 }
