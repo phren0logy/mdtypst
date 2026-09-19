@@ -170,8 +170,13 @@ func TestStrictFontsFailsWhenARoleResolvedToNothing(t *testing.T) {
 	if err == nil {
 		t.Fatal("--strict-fonts must fail when no installed font satisfies a role")
 	}
-	if !strings.Contains(err.Error(), "no installed font for") {
+	if !strings.Contains(err.Error(), "no preferred font installed for") {
 		t.Errorf("error should name the roles; got %q", err)
+	}
+	for _, role := range []string{"Body", "Headings", "Cover title", "Monospace"} {
+		if !strings.Contains(err.Error(), role) {
+			t.Errorf("error should name role %q; got %q", role, err)
+		}
 	}
 	if _, statErr := os.Stat(out); statErr == nil {
 		t.Error("a refused document was left at the caller's output path")
@@ -394,5 +399,115 @@ func TestPromotedPDFCarriesTheSameModeAsANormalCreate(t *testing.T) {
 	if got.Mode().Perm() != want.Mode().Perm() {
 		t.Errorf("delivered PDF is mode %04o, want %04o (what os.Create yields under this umask)",
 			got.Mode().Perm(), want.Mode().Perm())
+	}
+}
+
+// N1, end to end. Reword one NOUN — "unknown font family:" to "unknown face:",
+// where "face" is absent from the font-word list while "typeface" is present —
+// and the line is neither parsed nor flagged unreadable. Both lists come back
+// empty, UnsatisfiedRoles goes vacuously quiet, and the union collapses onto
+// fonts.Missing. With Missing substring-matching, "Equity A Caps" satisfied
+// "Equity A" and the gate passed a PDF whose body was typst's embedded face:
+// bit for bit the R1 failure, reached through the half that was supposed to be
+// the floor.
+func TestStrictFontsSurvivesANounRewordingOnACapsOnlyMachine(t *testing.T) {
+	fakeTypst{
+		stderr: "doc.typ:1:16: warning: unknown face: equity ot a\n" +
+			"doc.typ:1:16: warning: unknown face: equity a\n",
+		fontList: []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"},
+	}.install(t)
+	md, out := fixture(t)
+
+	_, err := runCompile(t, md, out, "--strict-fonts")
+	if err == nil {
+		t.Fatal("a one-noun rewording reinstated R1: --strict-fonts accepted a document whose body font resolved to nothing")
+	}
+	if !strings.Contains(err.Error(), "Body") {
+		t.Errorf("error should name the Body role; got %q", err)
+	}
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("a refused document was left at the caller's output path")
+	}
+}
+
+// The error text must not claim to know what the text was rendered in: a chain
+// that fell through to Georgia landed on a face the template DOES name.
+func TestRoleFailureDoesNotClaimToKnowTheSubstitutedFace(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: []string{"DejaVu Sans"}}.install(t)
+	md, out := fixture(t)
+
+	_, err := runCompile(t, md, out, "--strict-fonts")
+	if err == nil {
+		t.Fatal("expected a role failure")
+	}
+	if strings.Contains(err.Error(), "did not choose") {
+		t.Errorf("error over-claims what the document rendered in; got %q", err)
+	}
+	if !strings.Contains(err.Error(), "no preferred font installed") {
+		t.Errorf("error should state what is actually known; got %q", err)
+	}
+}
+
+// An unmeasured typst is a refusal for the gates with no wording-independent
+// floor, because there a rewording is silence rather than degradation.
+func TestUnmeasuredTypstRefusesAFloorlessGate(t *testing.T) {
+	cases := []struct {
+		name   string
+		custom bool
+		args   []string
+	}{
+		{"require-font has only the parsed list", false, []string{"--require-font", "Equity OT A"}},
+		{"strict-fonts under -t can only check readability", true, []string{"--strict-fonts"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeTypst{stderr: realWording, fontList: allMBTypePrimaries, version: "0.99.0 (cafebabe)"}.install(t)
+			md, out := fixture(t)
+
+			args := []string{md, out}
+			if tc.custom {
+				tpl := filepath.Join(filepath.Dir(md), "custom.typ")
+				if err := os.WriteFile(tpl, []byte(`#let template(..args, body) = { body }`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "-t", tpl)
+			}
+			args = append(args, tc.args...)
+
+			_, err := runCompile(t, args...)
+			if err == nil {
+				t.Fatal("a gate with no wording-independent floor must refuse an unmeasured typst")
+			}
+			if !strings.Contains(err.Error(), "0.99.0") || !strings.Contains(err.Error(), "--allow-unmeasured-typst") {
+				t.Errorf("error should name the version and the escape hatch; got %q", err)
+			}
+			if _, statErr := os.Stat(out); statErr == nil {
+				t.Error("a refused document was left at the caller's output path")
+			}
+
+			// The escape hatch must actually work, or the refusal is a wall.
+			if _, err := runCompile(t, append(args, "--allow-unmeasured-typst")...); err != nil {
+				t.Fatalf("--allow-unmeasured-typst must let the gate run: %v", err)
+			}
+		})
+	}
+}
+
+// ...but --strict-fonts on the bundled template keeps the note, because
+// fonts.Missing underneath it survives a rewording. Refusing here would be B2
+// again: a correct configuration turned away.
+func TestUnmeasuredTypstOnlyNotesWhenTheGateHasAFloor(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries, version: "0.99.0 (cafebabe)"}.install(t)
+	md, out := fixture(t)
+
+	stderr, err := runCompile(t, md, out, "--strict-fonts")
+	if err != nil {
+		t.Fatalf("--strict-fonts on the bundled template has a floor and must not refuse: %v", err)
+	}
+	if !strings.Contains(stderr, "0.99.0") {
+		t.Errorf("stderr should still note the unmeasured version; got %q", stderr)
+	}
+	if _, statErr := os.Stat(out); statErr != nil {
+		t.Errorf("the PDF should have been delivered: %v", statErr)
 	}
 }

@@ -91,26 +91,37 @@ func TestRequireUnresolved(t *testing.T) {
 	}
 }
 
-// R1. Missing() substring-matches against `typst fonts` output, so an
-// installed "Equity A Caps" satisfies the role font "Equity A". That is
-// tolerable in an advisory preflight and wrong in a gate: MEASURED, the same
-// configuration produces a PDF whose body is typst's embedded LibertinusSerif
-// while every role reports found. UnsatisfiedRoles is the exact answer.
-func TestUnsatisfiedRolesCatchesWhatMissingWavesThrough(t *testing.T) {
-	// The measured sandbox: the Caps variant is activated, the text variant is
-	// not. A normal MBType split, not a contrived one.
-	installed := []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"}
-	for _, m := range Missing(installed) {
-		if m == "Body" {
-			t.Fatal("fixture no longer reproduces the defect: Missing already reports Body")
-		}
-	}
-
-	// typst looked for both Body chain entries and found neither.
+// UnsatisfiedRoles is the exact, wording-DEPENDENT half of the gate. With
+// resolve now comparing whole names the two halves agree on the Caps-only
+// machine that first split them, but they still answer different questions and
+// both remain load-bearing:
+//
+//   - Missing asks what `typst fonts` lists. It misses a family that is listed
+//     yet failed to load at compile time, or one the compile could not see
+//     because it ran with a different font path.
+//   - UnsatisfiedRoles asks what the compile actually reported. It goes
+//     vacuously quiet if a typst rewording empties the parsed list, which is
+//     precisely when Missing is the floor.
+func TestUnsatisfiedRolesReportsARoleWhoseWholeChainWasUnresolved(t *testing.T) {
+	// typst looked for both Body chain entries and found neither — whatever
+	// `typst fonts` may have listed.
 	unresolved := []string{"equity ot a", "equity a", "georgia", "times new roman"}
 	got := UnsatisfiedRoles(unresolved)
 	if len(got) != 1 || got[0] != "Body" {
 		t.Fatalf("UnsatisfiedRoles = %v, want [Body]", got)
+	}
+}
+
+// The half that is not the floor must still catch what the floor cannot: a
+// family `typst fonts` lists but the compile could not resolve.
+func TestUnsatisfiedRolesCatchesWhatTheInstalledListCannot(t *testing.T) {
+	installed := []string{"Equity OT A", "Concourse OT 3", "Concourse 6 Caps", "Triplicate OT B"}
+	if got := Missing(installed); len(got) != 0 {
+		t.Fatalf("fixture broken: Missing = %v, want none", got)
+	}
+	// ...yet the compile reported both Body entries unresolvable.
+	if got := UnsatisfiedRoles([]string{"equity ot a", "equity a"}); len(got) != 1 || got[0] != "Body" {
+		t.Fatalf("UnsatisfiedRoles = %v, want [Body]: the installed list cannot see this", got)
 	}
 }
 
@@ -153,5 +164,58 @@ func TestSubstitutionNotePointerFollowsTheTemplate(t *testing.T) {
 	}
 	if !strings.Contains(custom, "--require-font") {
 		t.Errorf("custom-template note should point at the gate that applies; got %q", custom)
+	}
+}
+
+// N1. resolve used to substring-match the joined `typst fonts` output, so an
+// installed "Equity A Caps" satisfied the role font "Equity A". That made
+// Missing — the half of --strict-fonts that survives a typst rewording —
+// reinstate the very defect it is a floor against: reword one noun so the
+// diagnostic parser goes quiet, and the gate collapses onto Missing and passes
+// a PDF whose body is typst's embedded face. MEASURED on typst 0.15.1.
+//
+// This machine really does carry both names (`typst fonts` lists "Equity A"
+// and "Equity A Caps"), so the hazard is not hypothetical.
+func TestMissingRejectsALongerFamilyThatMerelyContainsTheRoleFont(t *testing.T) {
+	installed := []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"}
+	got := Missing(installed)
+	found := false
+	for _, m := range got {
+		if m == "Body" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("Missing = %v, want Body among them: \"Equity A Caps\" is a different family from \"Equity A\"", got)
+	}
+}
+
+// The converse: the exact name, in any case, still satisfies the role. Whole
+// names must not mean case-sensitive.
+func TestMissingAcceptsTheExactFamilyInAnyCase(t *testing.T) {
+	installed := []string{"EQUITY OT A", "concourse ot 3", "Concourse 6 Caps", "  Triplicate OT B  "}
+	if got := Missing(installed); len(got) != 0 {
+		t.Errorf("Missing = %v, want none", got)
+	}
+}
+
+// Table and Warn share resolve, so the change reaches `mdtypst check` too.
+// Both must now report the Caps-only machine honestly.
+func TestTableAndWarnFollowWholeNameMatching(t *testing.T) {
+	installed := []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"}
+
+	w := Warn(installed)
+	if !strings.Contains(w, "Body") {
+		t.Errorf("Warn should flag Body on a Caps-only machine; got %q", w)
+	}
+
+	tbl := Table(installed)
+	// The Body row must offer the role's fonts rather than claim one was found.
+	if !strings.Contains(tbl, "Equity OT A") || !strings.Contains(tbl, "Equity A") {
+		t.Errorf("Table should show the Body role's chain as missing; got:\n%s", tbl)
+	}
+	// A role that genuinely resolved still reports its font.
+	if !strings.Contains(tbl, "Concourse OT 3") {
+		t.Errorf("Table should report the resolved Headings font; got:\n%s", tbl)
 	}
 }

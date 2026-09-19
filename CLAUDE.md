@@ -483,10 +483,18 @@ The bundled package's version is independent of the binary's release tag. Bump i
     and makes **every** armed gate refuse, not just `--strict-fonts`. The recogniser is a
     positive string match on typst's wording, so it must fail closed when that wording changes
     — and `--require-font`, the gate custom-template users are sent to, reads the same list
-13. **`fonts.Missing` is advisory, `fonts.UnsatisfiedRoles` is the gate.** Missing substring-matches
-    `typst fonts`, so an installed "Equity A Caps" satisfies the role font "Equity A" while the
-    PDF body renders in typst's embedded face (MEASURED). The gate takes the union of both:
-    Missing is wording-independent, UnsatisfiedRoles is exact
+13. **The role gate is the union of `fonts.Missing` and `fonts.UnsatisfiedRoles`, and both halves
+    must be exact.** Missing reads `typst fonts` (wording-independent); UnsatisfiedRoles reads the
+    parsed diagnostics (exact about what the compile did). `resolve` compares WHOLE family names —
+    it used to substring-match, so "Equity A Caps" satisfied the role font "Equity A" while the
+    PDF body rendered in typst's embedded face, and one noun rewording collapsed the union onto
+    that hole (MEASURED)
+14. **`Roles` must stay an ordered subsequence of the template's chains** — `TestRolesMatchTemplateChains`
+    parses the embedded `lib.typ`. A Roles entry the template never names is never looked for by
+    typst, so UnsatisfiedRoles reports that role permanently satisfied with no symptom
+15. **A gate with no wording-independent floor refuses an unmeasured typst series.** That is
+    `--require-font`, and `--strict-fonts` under `-t`. Escape hatch: `--allow-unmeasured-typst`.
+    `--strict-fonts` on the bundled template only notes it, because Missing is underneath
 12. A rejected PDF is never left at the caller's path: `compile` writes to a scratch file beside
     the destination (`cmd/fontgate.go`, `pendingOutput`) and renames only after the gates pass
 

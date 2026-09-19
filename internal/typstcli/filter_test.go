@@ -63,8 +63,10 @@ func TestFontDiagnosticsCaptureRewordedWarningsAsUnparsed(t *testing.T) {
 		"x.typ:1:1: hint: try installing the font family georgia",
 		"x.typ:1:1: note: font family georgia is unavailable",
 		"x.typ:1:1: warning: no match for family georgia",
-		// A localised severity word: the file:line:col shape still carries it.
-		"x.typ:1:1: avertissement: famille de fonts inconnue: georgia",
+		// A localised severity word. The English font noun is still present,
+		// which is what makes this case about the SEVERITY: it is caught by the
+		// file:line:col shape, not by recognising "avertissement".
+		"x.typ:1:1: avertissement: unknown font family: georgia",
 		// ANSI-coloured severity, which is what a TTY-attached typst emits.
 		"x.typ:1:1: \x1b[33mwarning\x1b[0m: unknown font family `georgia`",
 		// Human format, no location prefix.
@@ -78,8 +80,12 @@ func TestFontDiagnosticsCaptureRewordedWarningsAsUnparsed(t *testing.T) {
 		if len(c.Families()) != 0 {
 			t.Errorf("%q produced families %v, want none", line, c.Families())
 		}
-		if len(c.Unparsed()) != 1 {
-			t.Errorf("%q recorded unparsed %v, want exactly one entry", line, c.Unparsed())
+		// Pin the CONTENT, not just the count: the recorded text is what a
+		// user needs in order to teach the parser a new wording, and the gate
+		// quotes it back in its refusal. A count-only assertion would pass on
+		// a line recorded empty or mangled.
+		if got := c.Unparsed(); len(got) != 1 || got[0] != line {
+			t.Errorf("%q recorded unparsed %v, want exactly the line back", line, got)
 		}
 	}
 }
@@ -87,6 +93,25 @@ func TestFontDiagnosticsCaptureRewordedWarningsAsUnparsed(t *testing.T) {
 // Breadth in the other direction: a diagnostic with nothing to do with fonts
 // must not be recorded, or --strict-fonts refuses every compile that emits any
 // warning at all.
+// The honest limit of a word list: a fully-localised diagnostic carrying no
+// English font noun is NOT recognised. MEASURED — real French for "font
+// family" is "famille de polices", which shares no token with the list.
+//
+// This is pinned as a known gap rather than papered over, because no
+// vocabulary list closes it. What closes it is refusing to run a floorless
+// gate on a typst series whose wording was never measured — see
+// versionProblems in cmd/fontgate.go.
+func TestFontDiagnosticsMissLocalisedNounsWithNoEnglishToken(t *testing.T) {
+	c := newFontDiagnostics()
+	line := "x.typ:1:1: avertissement: famille de polices inconnue: georgia\n"
+	if c.consume(line) {
+		t.Error("line was consumed, which would be worse still")
+	}
+	if len(c.Unparsed()) != 0 {
+		t.Fatalf("unparsed = %v; if this now passes, widen the assertion in the rewording test and shrink this gap note", c.Unparsed())
+	}
+}
+
 func TestFontDiagnosticsIgnoreUnrelatedLines(t *testing.T) {
 	c := newFontDiagnostics()
 	for _, line := range []string{

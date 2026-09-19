@@ -24,6 +24,7 @@ func newCompileCmd() *cobra.Command {
 	var noInput bool
 	var strictFonts bool
 	var requireFonts []string
+	var allowUnmeasuredTypst bool
 	// `typst fonts` is a subprocess; the preflight already pays for it, so the
 	// gate below reuses the same list instead of asking twice.
 	var installedFonts []string
@@ -133,7 +134,7 @@ func newCompileCmd() *cobra.Command {
 				// typst already printed its diagnostics; keep our message terse.
 				return fmt.Errorf("typst could not compile %s", filepath.Base(md))
 			}
-			if err := checkFontGates(cmd, res, ref, loadInstalled, strictFonts, requireFonts); err != nil {
+			if err := checkFontGates(cmd, res, ref, loadInstalled, strictFonts, requireFonts, allowUnmeasuredTypst); err != nil {
 				return err
 			}
 			return pending.promote()
@@ -145,6 +146,7 @@ func newCompileCmd() *cobra.Command {
 	c.Flags().BoolVar(&noInput, "no-input", false, "skip the interactive form; use declared defaults")
 	c.Flags().BoolVar(&strictFonts, "strict-fonts", false, "exit non-zero if a typographic role resolved to no installed font, or if a font diagnostic could not be read")
 	c.Flags().StringArrayVar(&requireFonts, "require-font", nil, `exit non-zero if this exact family was unavailable (repeatable): --require-font "Equity OT A"`)
+	c.Flags().BoolVar(&allowUnmeasuredTypst, "allow-unmeasured-typst", false, "let a font gate run on a typst release whose diagnostic wording mdtypst has not measured")
 	_ = c.RegisterFlagCompletionFunc("require-font", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		var names []string
 		for _, r := range fonts.Roles {

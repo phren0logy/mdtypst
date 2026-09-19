@@ -15,24 +15,48 @@ import (
 type Role struct {
 	Label string
 	Fonts []string
+	// Chain is the `#let <Chain> = (…)` tuple in templates/lib.typ that this
+	// role describes. TestRolesMatchTemplateChains reads the template and
+	// asserts Fonts is an ordered subsequence of that tuple. The dangerous
+	// direction is a Fonts entry ABSENT from the chain: typst never looks for
+	// it, so it never appears in the unresolved list, so UnsatisfiedRoles
+	// reports the role permanently satisfied and the gate is silently off for
+	// it, with no symptom anywhere.
+	Chain string
 }
 
 // Roles mirror the template's font chains (Butterick names only). The check is
 // fallback-aware: e.g. the cover title is satisfied by "Concourse OT 6" OR the
 // older-named "Concourse 6".
 var Roles = []Role{
-	{"Body", []string{"Equity OT A", "Equity A"}},
-	{"Headings", []string{"Concourse OT 3", "Concourse 3"}},
-	{"Cover title", []string{"Concourse 6 Caps", "Concourse OT 4", "Concourse 4"}},
-	{"Monospace", []string{"Triplicate OT B", "Triplicate B"}},
+	{"Body", []string{"Equity OT A", "Equity A"}, "body-font"},
+	{"Headings", []string{"Concourse OT 3", "Concourse 3"}, "heading-font"},
+	{"Cover title", []string{"Concourse 6 Caps", "Concourse OT 4", "Concourse 4"}, "title-font"},
+	{"Monospace", []string{"Triplicate OT B", "Triplicate B"}, "mono-font"},
 }
 
-// resolve returns the first font in the role that is installed, or "".
-// Matching is case-insensitive substring search against the joined list.
+// resolve returns the first font of the role that is installed, or "".
+//
+// Matching is on the WHOLE family name, case-insensitively. It used to be a
+// substring search against the joined list, which meant an installed
+// "Equity A Caps" satisfied the role font "Equity A" — and MEASURED on typst
+// 0.15.1, a machine carrying the Caps variant without the text variant
+// produces a PDF whose body is LibertinusSerif-Regular while every role
+// reports found. `typst fonts` prints one exact family per line, so there is
+// nothing a substring buys: it only ever let a longer, different family stand
+// in for the one asked for.
+//
+// That was tolerable while Missing was advisory. It is not tolerable now that
+// Missing is half of --strict-fonts, where it is the half that survives a
+// typst rewording — a floor that reinstates the very defect it is a floor
+// against is not a floor.
 func resolve(installed []string, r Role) string {
-	joined := strings.ToLower(strings.Join(installed, "\n"))
+	have := make(map[string]bool, len(installed))
+	for _, i := range installed {
+		have[strings.ToLower(strings.TrimSpace(i))] = true
+	}
 	for _, f := range r.Fonts {
-		if strings.Contains(joined, strings.ToLower(f)) {
+		if have[strings.ToLower(strings.TrimSpace(f))] {
 			return f
 		}
 	}
@@ -41,16 +65,12 @@ func resolve(installed []string, r Role) string {
 
 // Missing returns the labels of roles with no acceptable font installed.
 //
-// It is an ADVISORY answer, and deliberately generous: resolve does a substring
-// match, so the role font "Equity A" is reported satisfied by an installed
-// "Equity A Caps". That is right for a preflight whose job is to avoid nagging,
-// and wrong for a gate. MEASURED (typst 0.15.1, a sandbox holding only
-// Concourse 6 Caps / Concourse OT 3 / Equity A Caps / Triplicate OT B): every
-// role reports satisfied while the body of the produced PDF is
-// LibertinusSerif-Regular, typst's embedded face. A machine with an MBType Caps
-// variant activated and the text variant not is an ordinary configuration, not
-// a contrived one. Anything refusing a document must use UnsatisfiedRoles as
-// well — see the note there.
+// It reads `typst fonts` rather than typst's diagnostics, so it is independent
+// of the wording this repo has to parse elsewhere — which is why the gate keeps
+// it alongside the exact-but-wording-dependent UnsatisfiedRoles. Since resolve
+// now compares whole names, the two agree on the configuration that used to
+// split them, and a typst rewording degrades the gate to a sound check instead
+// of to a hole.
 func Missing(installed []string) []string {
 	var miss []string
 	for _, r := range Roles {

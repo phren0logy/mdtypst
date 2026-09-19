@@ -499,6 +499,23 @@ knowledge of the template, so it is the gate for a custom one. Like
 `--strict-fonts`, it refuses outright if a font diagnostic could not be parsed,
 rather than reading an empty family list as "the family was there".
 
+#### `--allow-unmeasured-typst`
+
+`--require-font`, and `--strict-fonts` under `-t`, read only what mdtypst could
+parse out of typst's diagnostics. There is no second source underneath them, so
+if a typst release rephrases one noun those gates go *silent* rather than
+degrading — measured: `unknown font family:` → `unknown face:` and both lists
+come back empty. No vocabulary list wins that race.
+
+So those two gates refuse outright on a typst release whose diagnostic wording
+mdtypst has not measured. Pin typst to the measured series, or pass
+`--allow-unmeasured-typst` to accept the risk explicitly — which, unlike a
+constant quietly bumped in this repo, shows up in a CI log.
+
+`--strict-fonts` on the bundled template only *notes* an unmeasured version,
+because there it has the installed-font check underneath it: a rewording
+degrades that gate to a sound check rather than to silence.
+
 A rejected document is never left at the output path: typst compiles to a
 scratch file beside the destination and it is moved into place only once the
 compile and the gates have passed.

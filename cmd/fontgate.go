@@ -50,12 +50,15 @@ func checkFontGates(
 	loadInstalled func() []string,
 	strictFonts bool,
 	requireFonts []string,
+	allowUnmeasured bool,
 ) error {
 	if !strictFonts && len(requireFonts) == 0 {
 		return nil
 	}
 
 	var problems []error
+
+	problems = append(problems, versionProblems(cmd, ref, strictFonts, requireFonts, allowUnmeasured)...)
 
 	// Fail closed on anything font-related we could not read — for EVERY gate,
 	// not just --strict-fonts. Both gates read the same parsed family list, and
@@ -92,18 +95,6 @@ func strictFontProblems(
 ) []error {
 	var problems []error
 
-	// The wording the parser depends on was measured against one typst series.
-	// This is a warning rather than a refusal on purpose: an unmeasured version
-	// whose diagnostics all parsed is not evidence of a problem, and refusing
-	// every future typst release would make the flag unshippable again — the
-	// defect this gate was reshaped to fix. The unreadable-line check in
-	// checkFontGates is what actually catches a rewording.
-	if v, err := typstcli.Version(); err == nil && !typstcli.DiagnosticsMeasuredFor(v) {
-		fmt.Fprintf(cmd.ErrOrStderr(),
-			"note: mdtypst's font-diagnostic parsing was measured against typst %s; you are running %s\n",
-			typstcli.MeasuredVersionSeries, v)
-	}
-
 	if !ref.IsBundled() {
 		// The role table describes the bundled template's chains. Against a
 		// custom template it is not merely approximate, it is unrelated: it
@@ -133,11 +124,73 @@ func strictFontProblems(
 	// exact and wording-independent, so the gate takes the union.
 	unsatisfied := unionRoles(fonts.Missing(loadInstalled()), fonts.UnsatisfiedRoles(res.UnresolvedFonts))
 	if len(unsatisfied) > 0 {
+		// Deliberately not "rendered in a face the template did not choose":
+		// the chain may have fallen through to Georgia or Courier New, which
+		// the template does name. What is certain is that the preferred face
+		// for the role was unavailable; what it landed on is not knowable from
+		// typst's output.
 		problems = append(problems, fmt.Errorf(
-			"no installed font for %s — the document was rendered in a face the template did not choose (--strict-fonts)",
-			strings.Join(unsatisfied, ", ")))
+			"no preferred font installed for %s — the template's chain for %s fell through to a generic fallback or to typst's embedded face (--strict-fonts)",
+			strings.Join(unsatisfied, ", "), roleWord(len(unsatisfied))))
 	}
 	return problems
+}
+
+// versionProblems decides what an unmeasured typst means for the gates in play.
+//
+// Two of them have no wording-independent floor: --require-font reads only the
+// parsed family list, and --strict-fonts under a custom template can do nothing
+// but check that the diagnostics were readable. For those, a typst whose
+// diagnostic wording this repo has never measured is not a caveat — it is an
+// unverified toolchain underneath a gate whose entire job is to refuse a
+// document. MEASURED: rewording one noun, `unknown font family:` to
+// `unknown face:`, leaves both lists empty and both gates silent. No vocabulary
+// list wins that race, so the answer is to refuse the unknown rather than to
+// keep guessing at it.
+//
+// This is not B2 in new clothes. B2 refused a CORRECT configuration and so
+// could never be switched on; this refuses an UNVERIFIED one, and it has two
+// escapes an operator controls: pin typst to the measured series, or pass
+// --allow-unmeasured-typst, which is self-documenting in a CI log in a way
+// that quietly bumping a constant in this repo is not.
+//
+// --strict-fonts on the bundled template keeps the old note instead, because
+// there it has fonts.Missing underneath it: a rewording degrades that gate to a
+// sound check rather than to silence.
+func versionProblems(
+	cmd *cobra.Command,
+	ref templateref.Ref,
+	strictFonts bool,
+	requireFonts []string,
+	allowUnmeasured bool,
+) []error {
+	v, err := typstcli.Version()
+	if err != nil || typstcli.DiagnosticsMeasuredFor(v) {
+		return nil
+	}
+
+	floorless := len(requireFonts) > 0 || (strictFonts && !ref.IsBundled())
+	if !floorless || allowUnmeasured {
+		fmt.Fprintf(cmd.ErrOrStderr(),
+			"note: mdtypst's font-diagnostic parsing was measured against typst %s; you are running %s\n",
+			typstcli.MeasuredVersionSeries, v)
+		return nil
+	}
+
+	which := "--require-font"
+	if len(requireFonts) == 0 {
+		which = "--strict-fonts against a custom template"
+	}
+	return []error{fmt.Errorf(
+		"typst %s is outside the series mdtypst measured its font diagnostics against (%s), and %s has nothing to fall back on if the wording changed — install a typst %s, or pass --allow-unmeasured-typst to accept the risk",
+		v, typstcli.MeasuredVersionSeries, which, typstcli.MeasuredVersionSeries)}
+}
+
+func roleWord(n int) string {
+	if n == 1 {
+		return "that role"
+	}
+	return "those roles"
 }
 
 // unionRoles merges two role-label lists, keeping fonts.Roles order and
