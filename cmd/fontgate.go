@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,7 +51,26 @@ func checkFontGates(
 	strictFonts bool,
 	requireFonts []string,
 ) error {
+	if !strictFonts && len(requireFonts) == 0 {
+		return nil
+	}
+
 	var problems []error
+
+	// Fail closed on anything font-related we could not read — for EVERY gate,
+	// not just --strict-fonts. Both gates read the same parsed family list, and
+	// that list is built by matching typst's wording; if the wording changes it
+	// silently empties, and a gate reading an empty list as "the family was
+	// there" passes a document it never checked. --require-font is the gate
+	// custom-template users are pointed at, so leaving it without this backstop
+	// left the fail-open defect alive exactly where it mattered most.
+	// Listing the offending lines matters: the fix is to teach the parser the
+	// new wording, and that is not actionable without the text.
+	if n := len(res.UnparsedFontDiagnostics); n > 0 {
+		problems = append(problems, fmt.Errorf(
+			"a font diagnostic could not be read, so the font check is not conclusive and the output is refused; %d unreadable line(s):\n  %s",
+			n, strings.Join(res.UnparsedFontDiagnostics, "\n  ")))
+	}
 
 	if missing := fonts.RequireUnresolved(res.UnresolvedFonts, requireFonts); len(missing) > 0 {
 		problems = append(problems, fmt.Errorf("required %s unavailable: typst could not find %s (--require-font)",
@@ -70,21 +92,12 @@ func strictFontProblems(
 ) []error {
 	var problems []error
 
-	// Fail closed on anything font-related we could not read. Listing the
-	// offending lines matters: the fix is to teach the parser the new wording,
-	// and that is not actionable without the text.
-	if n := len(res.UnparsedFontDiagnostics); n > 0 {
-		problems = append(problems, fmt.Errorf(
-			"a font diagnostic could not be read, so the font check is not conclusive and --strict-fonts refuses the output; %d unreadable line(s):\n  %s",
-			n, strings.Join(res.UnparsedFontDiagnostics, "\n  ")))
-	}
-
 	// The wording the parser depends on was measured against one typst series.
 	// This is a warning rather than a refusal on purpose: an unmeasured version
 	// whose diagnostics all parsed is not evidence of a problem, and refusing
 	// every future typst release would make the flag unshippable again — the
-	// defect this gate was reshaped to fix. The unreadable-line check above is
-	// what actually catches a rewording.
+	// defect this gate was reshaped to fix. The unreadable-line check in
+	// checkFontGates is what actually catches a rewording.
 	if v, err := typstcli.Version(); err == nil && !typstcli.DiagnosticsMeasuredFor(v) {
 		fmt.Fprintf(cmd.ErrOrStderr(),
 			"note: mdtypst's font-diagnostic parsing was measured against typst %s; you are running %s\n",
@@ -95,19 +108,55 @@ func strictFontProblems(
 		// The role table describes the bundled template's chains. Against a
 		// custom template it is not merely approximate, it is unrelated: it
 		// would report every role satisfied for a document rendering entirely
-		// in a face nobody has. Saying so is the only honest option, and
-		// --require-font is the gate that does apply.
+		// in a face nobody has.
+		//
+		// This is a question mdtypst does not answer today, NOT one that cannot
+		// be answered. The produced PDF names the faces actually used, and
+		// `TYPST_IGNORE_SYSTEM_FONTS=true typst fonts` yields typst's embedded
+		// set at runtime with no list to maintain; a face in the PDF that is in
+		// the embedded set and was not named by the template proves a chain
+		// resolved to nothing, for any template. See the follow-up issue linked
+		// from the README's Fonts section.
 		fmt.Fprintln(cmd.ErrOrStderr(),
-			"note: --strict-fonts cannot check typographic roles against a custom template (-t); it checked only that every font diagnostic was readable. Use --require-font to name the families this template needs.")
+			"note: --strict-fonts does not check typographic roles against a custom template (-t) today; it checked only that every font diagnostic was readable. Use --require-font to name the families this template needs.")
 		return problems
 	}
 
-	if missing := fonts.Missing(loadInstalled()); len(missing) > 0 {
+	// Two role checks, and a role is reported unsatisfied if EITHER says so.
+	//
+	// fonts.Missing reads `typst fonts` and so is independent of the diagnostic
+	// wording — a floor that survives a typst rewording. fonts.UnsatisfiedRoles
+	// reads the parsed family list and is exact where Missing is generous: its
+	// substring match lets an installed "Equity A Caps" stand in for the role
+	// font "Equity A", which MEASURED produces a PDF whose body is typst's
+	// embedded LibertinusSerif while the gate exits 0. Neither alone is both
+	// exact and wording-independent, so the gate takes the union.
+	unsatisfied := unionRoles(fonts.Missing(loadInstalled()), fonts.UnsatisfiedRoles(res.UnresolvedFonts))
+	if len(unsatisfied) > 0 {
 		problems = append(problems, fmt.Errorf(
 			"no installed font for %s — the document was rendered in a face the template did not choose (--strict-fonts)",
-			strings.Join(missing, ", ")))
+			strings.Join(unsatisfied, ", ")))
 	}
 	return problems
+}
+
+// unionRoles merges two role-label lists, keeping fonts.Roles order and
+// dropping duplicates.
+func unionRoles(a, b []string) []string {
+	in := make(map[string]bool, len(a)+len(b))
+	for _, l := range a {
+		in[l] = true
+	}
+	for _, l := range b {
+		in[l] = true
+	}
+	var out []string
+	for _, r := range fonts.Roles {
+		if in[r.Label] {
+			out = append(out, r.Label)
+		}
+	}
+	return out
 }
 
 func familyWord(n int) string {
@@ -136,17 +185,46 @@ func newPendingOutput(dest string) (*pendingOutput, error) {
 	// keeps it hidden, and the random middle keeps two concurrent compiles to
 	// the same destination from colliding.
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
-	f, err := os.CreateTemp(dir, "."+stem+".*"+filepath.Ext(base))
+	path, err := createScratch(dir, "."+stem+".", filepath.Ext(base))
 	if err != nil {
 		return nil, fmt.Errorf("cannot write near the output path %s: %w", dest, err)
 	}
-	path := f.Name()
-	if err := f.Close(); err != nil {
-		_ = os.Remove(path)
-		return nil, err
-	}
 	// typst writes the file itself; it only needs a name it may overwrite.
 	return &pendingOutput{path: path, dest: dest}, nil
+}
+
+// createScratch makes an empty file with the mode a normal create would give
+// it, and returns its path.
+//
+// It exists instead of os.CreateTemp because CreateTemp hardcodes 0600 and
+// ignores the umask. typst truncates the file in place rather than unlinking
+// and recreating it, so that 0600 survives both the compile and the rename,
+// and the delivered PDF ends up private where it used to be world-readable —
+// a regression that only surfaces one step downstream, when some other uid in
+// a pipeline cannot read the report. Passing 0666 puts the decision back where
+// it belongs: the kernel subtracts the process umask, exactly as it does for
+// the file typst would otherwise have created at the destination itself.
+func createScratch(dir, prefix, suffix string) (string, error) {
+	for range 10000 {
+		var b [8]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return "", err
+		}
+		path := filepath.Join(dir, prefix+hex.EncodeToString(b[:])+suffix)
+		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(path)
+			return "", err
+		}
+		return path, nil
+	}
+	return "", fmt.Errorf("could not find an unused scratch name in %s", dir)
 }
 
 // promote moves the scratch file onto the destination. Same directory, so the

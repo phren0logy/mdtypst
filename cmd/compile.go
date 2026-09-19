@@ -125,7 +125,8 @@ func newCompileCmd() *cobra.Command {
 			// document someone signs is exactly the failure this reporting
 			// exists for. typst gives it to us only as stderr warnings with
 			// exit 0, so nothing downstream sees it unless we say it here.
-			if n := fonts.SubstitutionNote(res.UnresolvedFonts, compileErr == nil); n != "" {
+			noteCtx := fonts.NoteContext{Produced: compileErr == nil, Bundled: ref.IsBundled()}
+			if n := fonts.SubstitutionNote(res.UnresolvedFonts, noteCtx); n != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), n)
 			}
 			if compileErr != nil {

@@ -36,19 +36,41 @@ const fontWarningPrefix = "warning: unknown font family: "
 // typst lowercases the family name it echoes back.
 var fontWarningRe = regexp.MustCompile(`warning: unknown font family:\s*(\S.*?)\s*$`)
 
-// fontishRe matches a typst diagnostic that is talking about fonts but that
-// fontWarningRe could not parse into a family name.
+// looksFontRelated reports whether a line that fontWarningRe could not parse is
+// nonetheless typst talking about fonts.
 //
-// It exists so the recogniser cannot fail open. Everything above is a positive
+// It exists so the recogniser cannot fail open. fontWarningRe is a positive
 // string match on wording typst is free to change in any release; if it does,
-// fontWarningRe stops matching, the family list comes back empty, and a caller
-// asking "was any font missing?" is told no. That is the exact failure this
-// package was written to close, reintroduced by a typo upstream. So a line that
-// looks font-related and did not parse is captured separately and treated as an
-// unanswerable question rather than as an answer of "nothing wrong". It is
-// deliberately broad — "family" alone matches — because a false positive costs
-// a refusal a caller can see, while a false negative costs a silent wrong PDF.
-var fontishRe = regexp.MustCompile(`(?i)\b(?:warning|error)\b.*\b(?:font|fonts|typeface|typefaces|family|families)\b`)
+// the family list comes back empty and a caller asking "was any font missing?"
+// is told no. That is the exact failure this package was written to close,
+// reintroduced by a rewording upstream. So a line that looks font-related and
+// did not parse is captured separately and treated as an unanswerable question
+// rather than as an answer of "nothing wrong".
+//
+// The test is a font word plus EITHER a `file:line:col:` prefix — the shape of
+// every diagnostic under --diagnostic-format short, which is what Compile
+// requests — OR an English severity keyword, for the human format. Keying on
+// shape rather than on severity alone is what makes it survive `warn:`,
+// `hint:` (typst already uses hint in the human format), `note:`, and a
+// localised severity word; ANSI colouring is stripped first so a coloured
+// `warning` cannot slip past either. It is not a proof of coverage — nothing
+// short of a wording contract from typst would be — but the gate it feeds
+// refuses on a false positive and only ever passes on a false negative, so
+// breadth here is the cheap direction.
+var (
+	ansiRe         = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
+	fontWordRe     = regexp.MustCompile(`(?i)\b(?:font|fonts|typeface|typefaces|family|families)\b`)
+	diagLocationRe = regexp.MustCompile(`^\S+:\d+:\d+:`)
+	severityWordRe = regexp.MustCompile(`(?i)^(?:warn|warning|error|err|hint|note|info)\b`)
+)
+
+func looksFontRelated(line string) bool {
+	s := strings.TrimSpace(ansiRe.ReplaceAllString(line, ""))
+	if s == "" || !fontWordRe.MatchString(s) {
+		return false
+	}
+	return diagLocationRe.MatchString(s) || severityWordRe.MatchString(s)
+}
 
 // fontDiagnostics collects what typst said about fonts on stderr.
 //
@@ -87,7 +109,7 @@ func (c *fontDiagnostics) consume(line string) bool {
 		}
 		return true
 	}
-	if strings.TrimSpace(trimmed) != "" && fontishRe.MatchString(trimmed) {
+	if looksFontRelated(trimmed) {
 		c.unparsed = append(c.unparsed, strings.TrimSpace(trimmed))
 	}
 	return false

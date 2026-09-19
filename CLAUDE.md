@@ -480,8 +480,13 @@ The bundled package's version is independent of the binary's release tag. Bump i
     `fonts.RequireUnresolved` (was family X available? template-independent) behind
     `--require-font`. See `cmd/fontgate.go`
 11. A font diagnostic that does not parse is recorded in `CompileResult.UnparsedFontDiagnostics`
-    and makes `--strict-fonts` refuse. The recogniser is a positive string match on typst's
-    wording, so it must fail closed when that wording changes
+    and makes **every** armed gate refuse, not just `--strict-fonts`. The recogniser is a
+    positive string match on typst's wording, so it must fail closed when that wording changes
+    — and `--require-font`, the gate custom-template users are sent to, reads the same list
+13. **`fonts.Missing` is advisory, `fonts.UnsatisfiedRoles` is the gate.** Missing substring-matches
+    `typst fonts`, so an installed "Equity A Caps" satisfies the role font "Equity A" while the
+    PDF body renders in typst's embedded face (MEASURED). The gate takes the union of both:
+    Missing is wording-independent, UnsatisfiedRoles is exact
 12. A rejected PDF is never left at the caller's path: `compile` writes to a scratch file beside
     the destination (`cmd/fontgate.go`, `pendingOutput`) and renames only after the gates pass
 

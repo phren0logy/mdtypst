@@ -206,9 +206,10 @@ func TestFailedCompileLeavesNoPartialOutput(t *testing.T) {
 
 // The role table describes the bundled template's chains and nothing else.
 // Against a custom template it would report every role satisfied for a document
-// rendering entirely in a face nobody has, so --strict-fonts must say it cannot
-// answer rather than answer wrongly.
-func TestStrictFontsSaysSoWhenItCannotCheckACustomTemplate(t *testing.T) {
+// rendering entirely in a face nobody has, so --strict-fonts must say it does
+// not answer rather than answer wrongly. The wording matters: this is a
+// question mdtypst does not answer today, not one that cannot be answered.
+func TestStrictFontsSaysSoWhenItDoesNotCheckACustomTemplate(t *testing.T) {
 	fakeTypst{stderr: realWording, fontList: []string{"DejaVu Sans"}}.install(t)
 	md, out := fixture(t)
 	tpl := filepath.Join(filepath.Dir(md), "custom.typ")
@@ -220,8 +221,11 @@ func TestStrictFontsSaysSoWhenItCannotCheckACustomTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the role check does not apply to a custom template, so it must not fail: %v", err)
 	}
-	if !strings.Contains(stderr, "cannot check typographic roles") {
+	if !strings.Contains(stderr, "does not check typographic roles") {
 		t.Errorf("stderr should say the role check was skipped; got %q", stderr)
+	}
+	if strings.Contains(stderr, "cannot check typographic roles") {
+		t.Errorf("stderr overstates the limit as impossibility; got %q", stderr)
 	}
 	if !strings.Contains(stderr, "--require-font") {
 		t.Errorf("stderr should point at the gate that does apply; got %q", stderr)
@@ -274,5 +278,121 @@ func TestStrictFontsNotesAnUnmeasuredTypstVersionWithoutFailing(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "0.99.0") {
 		t.Errorf("stderr should note the unmeasured version; got %q", stderr)
+	}
+}
+
+// R1. The role gate used to ask `typst fonts` with a substring match, so an
+// installed "Equity A Caps" satisfied the role font "Equity A" and the gate
+// accepted a PDF whose body had rendered in typst's embedded face — while the
+// same run printed the proof, `did not find "equity ot a", "equity a"`, on
+// stderr. MEASURED against typst 0.15.1 in a sandbox holding exactly this set.
+func TestStrictFontsFailsWhenACapsVariantStandsInForTheTextFace(t *testing.T) {
+	fakeTypst{
+		// typst looked for both Body chain entries and found neither.
+		stderr: "doc.typ:1:16: warning: unknown font family: equity ot a\n" +
+			"doc.typ:1:16: warning: unknown font family: equity a\n",
+		// ...while `typst fonts` lists a name that CONTAINS "Equity A".
+		fontList: []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"},
+	}.install(t)
+	md, out := fixture(t)
+
+	_, err := runCompile(t, md, out, "--strict-fonts")
+	if err == nil {
+		t.Fatal("--strict-fonts accepted a document whose body font resolved to nothing, while holding the proof that it did")
+	}
+	if !strings.Contains(err.Error(), "Body") {
+		t.Errorf("error should name the Body role; got %q", err)
+	}
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("a refused document was left at the caller's output path")
+	}
+}
+
+// The wording-independent floor must survive too: if the diagnostic list is
+// clean but `typst fonts` has nothing for a role, the gate still refuses.
+func TestStrictFontsKeepsTheInstalledListFloor(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: []string{"DejaVu Sans"}}.install(t)
+	md, out := fixture(t)
+
+	if _, err := runCompile(t, md, out, "--strict-fonts"); err == nil {
+		t.Fatal("--strict-fonts must still refuse when `typst fonts` satisfies no role")
+	}
+}
+
+// R2. --require-font is the gate custom-template users are pointed at, and it
+// reads the same parsed family list. Without the fail-closed backstop it read
+// an empty list as "the family was there" — B1, alive on the path that matters
+// most.
+func TestRequireFontFailsClosedOnUnreadableDiagnostic(t *testing.T) {
+	fakeTypst{
+		stderr:   "doc.typ:1:16: warning: could not find font family `equity ot a`\n",
+		fontList: allMBTypePrimaries,
+	}.install(t)
+	md, out := fixture(t)
+
+	_, err := runCompile(t, md, out, "--require-font", "Equity OT A")
+	if err == nil {
+		t.Fatal("--require-font alone passed on a font diagnostic it could not read: the gate fails open")
+	}
+	if !strings.Contains(err.Error(), "not conclusive") {
+		t.Errorf("error should say the check was inconclusive; got %q", err)
+	}
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("a refused document was left at the caller's output path")
+	}
+}
+
+// With no gate armed, an unreadable diagnostic is not an error — it is only
+// unreadable. Refusing here would fail every ordinary compile.
+func TestUnreadableDiagnosticIsNotAnErrorWithoutAGate(t *testing.T) {
+	fakeTypst{
+		stderr:   "doc.typ:1:16: warning: could not find font family `georgia`\n",
+		fontList: allMBTypePrimaries,
+	}.install(t)
+	md, out := fixture(t)
+
+	stderr, err := runCompile(t, md, out)
+	if err != nil {
+		t.Fatalf("a plain compile must not fail on an unreadable font line: %v", err)
+	}
+	if !strings.Contains(stderr, "could not find font family") {
+		t.Errorf("the line must still reach the user verbatim; got %q", stderr)
+	}
+	if _, statErr := os.Stat(out); statErr != nil {
+		t.Errorf("the PDF should have been delivered: %v", statErr)
+	}
+}
+
+// R3. os.CreateTemp creates 0600 and ignores the umask; typst truncates in
+// place rather than unlinking, so that mode survived the rename and the
+// delivered PDF became unreadable to any other uid in a pipeline. The mode
+// must be whatever a normal create yields here, umask included — not a
+// hardcoded constant, which would only move the bug.
+func TestPromotedPDFCarriesTheSameModeAsANormalCreate(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries}.install(t)
+	md, out := fixture(t)
+
+	if _, err := runCompile(t, md, out); err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+	got, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reference := filepath.Join(filepath.Dir(out), "reference.pdf")
+	f, err := os.Create(reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	want, err := os.Stat(reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Mode().Perm() != want.Mode().Perm() {
+		t.Errorf("delivered PDF is mode %04o, want %04o (what os.Create yields under this umask)",
+			got.Mode().Perm(), want.Mode().Perm())
 	}
 }

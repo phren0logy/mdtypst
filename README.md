@@ -483,8 +483,10 @@ silently empties, and a gate that read that as "nothing wrong" would fail open
 into the exact defect this reporting exists to prevent. Unreadable lines are
 quoted in the error so the parser can be fixed.
 
-The role table describes the *bundled* template's chains, so with `-t` it
-cannot apply. `--strict-fonts` says so and checks only the readability rule.
+The role table describes the *bundled* template's chains, so with `-t` it does
+not apply. `--strict-fonts` says so and checks only the readability rule — this
+is a question mdtypst does not answer today, not one that cannot be answered
+([#8](https://github.com/phren0logy/mdtypst/issues/8) sketches how).
 
 #### `--require-font NAME` — was this exact family available?
 
@@ -493,7 +495,9 @@ mdtypst compile report.md report.pdf --require-font "Equity OT A" --require-font
 ```
 
 Repeatable. Exits non-zero if typst could not find that family. It needs no
-knowledge of the template, so it is the gate for a custom one.
+knowledge of the template, so it is the gate for a custom one. Like
+`--strict-fonts`, it refuses outright if a font diagnostic could not be parsed,
+rather than reading an empty family list as "the family was there".
 
 A rejected document is never left at the output path: typst compiles to a
 scratch file beside the destination and it is moved into place only once the

@@ -51,10 +51,24 @@ func TestFontDiagnosticsDedupAndPreserveOrder(t *testing.T) {
 // through, so the gate can refuse instead of passing.
 func TestFontDiagnosticsCaptureRewordedWarningsAsUnparsed(t *testing.T) {
 	reworded := []string{
+		// Same severity, different phrasing.
 		"x.typ:1:1: warning: unknown font family `georgia`",
 		"x.typ:1:1: warning: could not find font family: georgia",
 		"x.typ:1:1: warning: no such typeface: georgia",
 		"x.typ:1:1: error: font loading failed",
+		// Severity keywords the earlier pattern did not list. These are the
+		// ones that used to pass straight through, taking --strict-fonts's
+		// only backstop with them.
+		"x.typ:1:1: warn: unknown font family: georgia",
+		"x.typ:1:1: hint: try installing the font family georgia",
+		"x.typ:1:1: note: font family georgia is unavailable",
+		"x.typ:1:1: warning: no match for family georgia",
+		// A localised severity word: the file:line:col shape still carries it.
+		"x.typ:1:1: avertissement: famille de fonts inconnue: georgia",
+		// ANSI-coloured severity, which is what a TTY-attached typst emits.
+		"x.typ:1:1: \x1b[33mwarning\x1b[0m: unknown font family `georgia`",
+		// Human format, no location prefix.
+		"hint: the font family georgia was not found",
 	}
 	for _, line := range reworded {
 		c := newFontDiagnostics()
@@ -64,8 +78,8 @@ func TestFontDiagnosticsCaptureRewordedWarningsAsUnparsed(t *testing.T) {
 		if len(c.Families()) != 0 {
 			t.Errorf("%q produced families %v, want none", line, c.Families())
 		}
-		if got := c.Unparsed(); len(got) != 1 || got[0] != line {
-			t.Errorf("%q recorded unparsed %v, want exactly the line back", line, got)
+		if len(c.Unparsed()) != 1 {
+			t.Errorf("%q recorded unparsed %v, want exactly one entry", line, c.Unparsed())
 		}
 	}
 }

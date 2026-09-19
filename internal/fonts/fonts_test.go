@@ -39,10 +39,10 @@ func TestTitleRoleSatisfiedByFallback(t *testing.T) {
 // does not report that, and a chain that fell through to nothing produces the
 // same lines as one whose fallback worked.
 func TestSubstitutionNote(t *testing.T) {
-	if got := SubstitutionNote(nil, true); got != "" {
+	if got := SubstitutionNote(nil, NoteContext{Produced: true, Bundled: true}); got != "" {
 		t.Errorf("SubstitutionNote(nil) = %q, want empty", got)
 	}
-	got := SubstitutionNote([]string{"equity ot a", "georgia"}, true)
+	got := SubstitutionNote([]string{"equity ot a", "georgia"}, NoteContext{Produced: true, Bundled: true})
 	for _, want := range []string{"equity ot a", "georgia", "mdtypst check"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SubstitutionNote missing %q; got %q", want, got)
@@ -55,7 +55,7 @@ func TestSubstitutionNote(t *testing.T) {
 
 // A PDF that was never written cannot have been rendered in anything.
 func TestSubstitutionNoteAdaptsWhenNoPDFWasProduced(t *testing.T) {
-	got := SubstitutionNote([]string{"georgia"}, false)
+	got := SubstitutionNote([]string{"georgia"}, NoteContext{Produced: false, Bundled: true})
 	if !strings.Contains(got, "no PDF was written") {
 		t.Errorf("note should say no PDF exists; got %q", got)
 	}
@@ -67,7 +67,7 @@ func TestSubstitutionNoteAdaptsWhenNoPDFWasProduced(t *testing.T) {
 // A family name may contain a comma, so an unquoted `", "` join makes one
 // family indistinguishable from two.
 func TestSubstitutionNoteQuotesFamilies(t *testing.T) {
-	got := SubstitutionNote([]string{"Frutiger 45, Light"}, true)
+	got := SubstitutionNote([]string{"Frutiger 45, Light"}, NoteContext{Produced: true, Bundled: true})
 	if !strings.Contains(got, `"Frutiger 45, Light"`) {
 		t.Errorf("families must be quoted; got %q", got)
 	}
@@ -88,5 +88,70 @@ func TestRequireUnresolved(t *testing.T) {
 	// A family that resolved is not a failure.
 	if got := RequireUnresolved(unresolved, []string{"Concourse OT 3"}); len(got) != 0 {
 		t.Errorf("RequireUnresolved = %v, want none", got)
+	}
+}
+
+// R1. Missing() substring-matches against `typst fonts` output, so an
+// installed "Equity A Caps" satisfies the role font "Equity A". That is
+// tolerable in an advisory preflight and wrong in a gate: MEASURED, the same
+// configuration produces a PDF whose body is typst's embedded LibertinusSerif
+// while every role reports found. UnsatisfiedRoles is the exact answer.
+func TestUnsatisfiedRolesCatchesWhatMissingWavesThrough(t *testing.T) {
+	// The measured sandbox: the Caps variant is activated, the text variant is
+	// not. A normal MBType split, not a contrived one.
+	installed := []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"}
+	for _, m := range Missing(installed) {
+		if m == "Body" {
+			t.Fatal("fixture no longer reproduces the defect: Missing already reports Body")
+		}
+	}
+
+	// typst looked for both Body chain entries and found neither.
+	unresolved := []string{"equity ot a", "equity a", "georgia", "times new roman"}
+	got := UnsatisfiedRoles(unresolved)
+	if len(got) != 1 || got[0] != "Body" {
+		t.Fatalf("UnsatisfiedRoles = %v, want [Body]", got)
+	}
+}
+
+func TestUnsatisfiedRolesAcceptsAResolvedChainEntry(t *testing.T) {
+	// The first entry of each chain is unresolved but the second is not, so
+	// every role fell back within its own chain and is satisfied.
+	if got := UnsatisfiedRoles([]string{"equity ot a", "concourse ot 3", "concourse 6 caps", "triplicate ot b"}); len(got) != 0 {
+		t.Fatalf("UnsatisfiedRoles = %v, want none: each chain has a later entry that resolved", got)
+	}
+	// Both entries of the Body chain unresolved → Body alone is unsatisfied.
+	if got := UnsatisfiedRoles([]string{"equity ot a", "equity a"}); len(got) != 1 || got[0] != "Body" {
+		t.Fatalf("UnsatisfiedRoles = %v, want [Body]", got)
+	}
+	// Nothing unresolved at all: every role is satisfied.
+	if got := UnsatisfiedRoles(nil); len(got) != 0 {
+		t.Errorf("UnsatisfiedRoles(nil) = %v, want none", got)
+	}
+}
+
+// Whole-name, case-insensitive matching is the point: a longer installed name
+// must not stand in for the role font it contains.
+func TestUnsatisfiedRolesMatchesWholeNames(t *testing.T) {
+	// "Equity A Caps" appearing as an unresolved family does not resolve
+	// "Equity A", and vice versa.
+	if got := UnsatisfiedRoles([]string{"EQUITY OT A", "Equity A"}); len(got) == 0 || got[0] != "Body" {
+		t.Errorf("case-insensitive whole-name match failed: %v", got)
+	}
+}
+
+// The note must not send a custom-template user to a report about a template
+// they are not using.
+func TestSubstitutionNotePointerFollowsTheTemplate(t *testing.T) {
+	bundled := SubstitutionNote([]string{"georgia"}, NoteContext{Produced: true, Bundled: true})
+	if !strings.Contains(bundled, "mdtypst check") {
+		t.Errorf("bundled note should point at check; got %q", bundled)
+	}
+	custom := SubstitutionNote([]string{"georgia"}, NoteContext{Produced: true, Bundled: false})
+	if strings.Contains(custom, "mdtypst check") {
+		t.Errorf("custom-template note must not point at the bundled role report; got %q", custom)
+	}
+	if !strings.Contains(custom, "--require-font") {
+		t.Errorf("custom-template note should point at the gate that applies; got %q", custom)
 	}
 }

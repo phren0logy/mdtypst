@@ -40,6 +40,17 @@ func resolve(installed []string, r Role) string {
 }
 
 // Missing returns the labels of roles with no acceptable font installed.
+//
+// It is an ADVISORY answer, and deliberately generous: resolve does a substring
+// match, so the role font "Equity A" is reported satisfied by an installed
+// "Equity A Caps". That is right for a preflight whose job is to avoid nagging,
+// and wrong for a gate. MEASURED (typst 0.15.1, a sandbox holding only
+// Concourse 6 Caps / Concourse OT 3 / Equity A Caps / Triplicate OT B): every
+// role reports satisfied while the body of the produced PDF is
+// LibertinusSerif-Regular, typst's embedded face. A machine with an MBType Caps
+// variant activated and the text variant not is an ordinary configuration, not
+// a contrived one. Anything refusing a document must use UnsatisfiedRoles as
+// well — see the note there.
 func Missing(installed []string) []string {
 	var miss []string
 	for _, r := range Roles {
@@ -48,6 +59,40 @@ func Missing(installed []string) []string {
 		}
 	}
 	return miss
+}
+
+// UnsatisfiedRoles returns the labels of roles for which typst could not find a
+// single font of the chain, given the families it reported as unresolvable.
+//
+// This is the exact answer Missing only approximates, and it needs no new data
+// source: every font named in Roles also appears in the bundled template's
+// chains, so typst looked for each one and said so when it could not find it.
+// A role is satisfied exactly when some entry of its chain is absent from that
+// list. Names are compared whole and case-insensitively — typst echoes the
+// family back lowercased — so "Equity A Caps" can no longer stand in for
+// "Equity A".
+//
+// It is only meaningful for the bundled template, because Roles describes that
+// template's chains and no other.
+func UnsatisfiedRoles(unresolved []string) []string {
+	miss := make(map[string]bool, len(unresolved))
+	for _, u := range unresolved {
+		miss[strings.ToLower(strings.TrimSpace(u))] = true
+	}
+	var unsatisfied []string
+	for _, r := range Roles {
+		found := false
+		for _, f := range r.Fonts {
+			if !miss[strings.ToLower(strings.TrimSpace(f))] {
+				found = true
+				break
+			}
+		}
+		if !found {
+			unsatisfied = append(unsatisfied, r.Label)
+		}
+	}
+	return unsatisfied
 }
 
 // Table renders each role, the font it will actually use, and its status.
@@ -83,6 +128,19 @@ func quoteAll(names []string) string {
 	return strings.Join(q, ", ")
 }
 
+// NoteContext is what SubstitutionNote needs to know about the run to avoid
+// saying something untrue about it.
+type NoteContext struct {
+	// Produced reports whether a PDF was written. Claiming anything about how
+	// text "was rendered" is false when the compile failed before writing one.
+	Produced bool
+	// Bundled reports whether the bundled template was used. `mdtypst check`
+	// describes the bundled template's roles, so pointing a user of a custom
+	// template at it sends them to a report about a template they are not
+	// using.
+	Bundled bool
+}
+
 // SubstitutionNote renders what typst reported about fonts during a compile.
 //
 // It is an observation with no verdict attached, and it is styled as
@@ -95,20 +153,22 @@ func quoteAll(names []string) string {
 // It also declines to say what the text was rendered in. typst does not report
 // that, and a chain that fell through to nothing produces the same lines as a
 // chain whose fallback worked — so the honest note names the families that were
-// missing and points at the two checks that can actually answer the question.
-//
-// produced tells it whether a PDF exists: claiming anything "was rendered" is
-// false when the compile failed before writing one.
-func SubstitutionNote(unresolved []string, produced bool) string {
+// missing and points at the check that can answer the question for the template
+// actually in use.
+func SubstitutionNote(unresolved []string, ctx NoteContext) string {
 	if len(unresolved) == 0 {
 		return ""
 	}
-	if !produced {
+	if !ctx.Produced {
 		return ui.Info.Render("fonts: typst did not find " + quoteAll(unresolved) +
 			" (reported for completeness; the compile failed, so no PDF was written)")
 	}
+	pointer := "run `mdtypst check` to see which roles resolved"
+	if !ctx.Bundled {
+		pointer = "use `--require-font` to make this template's required families a hard requirement"
+	}
 	return ui.Info.Render("fonts: typst did not find " + quoteAll(unresolved) +
-		" — each font list falls through to its next entry; run `mdtypst check` to see which roles resolved")
+		" — each font list falls through to its next entry; " + pointer)
 }
 
 // RequireUnresolved returns the families in required that typst could not find,
