@@ -50,15 +50,36 @@ func WatchArgs(root, driver, out, mdfile string, values map[string]string, passt
 	return append(a, passthrough...)
 }
 
-func Compile(root, driver, out, mdfile string, values map[string]string) error {
+// CompileResult reports what the compile did beyond succeeding or failing.
+//
+// It exists because typst signals font substitution only as stderr warnings
+// with an exit status of 0 (see fontWarningPrefix). A caller that wants to
+// refuse a document rendered in the wrong typeface — mdtypst's own
+// --strict-fonts, or any program driving mdtypst — needs that fact as a value,
+// not as text it has to scrape back out of a stream.
+type CompileResult struct {
+	// UnresolvedFonts lists, deduplicated and in first-seen order, every font
+	// family the document asked for that typst could not find. A non-empty
+	// slice means at least one text run did not get its requested face; it
+	// does NOT by itself mean the document is wrong, because a later entry in
+	// the same fallback chain may have matched. It is always worth reporting:
+	// an empty slice is the only state that guarantees the PDF uses exactly
+	// the typefaces the template named.
+	UnresolvedFonts []string
+}
+
+func Compile(root, driver, out, mdfile string, values map[string]string) (CompileResult, error) {
 	cmd := exec.Command("typst", CompileArgs(root, driver, out, mdfile, values)...)
-	// compile uses --diagnostic-format short (one line per diagnostic), so we
-	// can drop the noisy per-fallback "unknown font family" warnings line-by-line.
-	fw := newFilterWriter(os.Stderr, dropFontWarning)
+	// compile uses --diagnostic-format short (one line per diagnostic), so the
+	// per-entry "unknown font family" warnings can be captured line-by-line and
+	// replaced with a single summary the caller emits. Every other stderr line
+	// — errors, warnings of any other kind — passes through untouched.
+	fonts := newFontWarnings()
+	fw := newFilterWriter(os.Stderr, fonts.consume)
 	cmd.Stdout, cmd.Stderr = os.Stdout, fw
 	err := cmd.Run()
 	fw.flush()
-	return err
+	return CompileResult{UnresolvedFonts: fonts.Families()}, err
 }
 
 func PreviewArgs(root, driver, mdfile string, values map[string]string, passthrough []string) []string {

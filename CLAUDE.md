@@ -68,7 +68,8 @@ internal/
   driver/        driver.go    # Render(), Path(), Write() — generate the .typ driver
   pkgcache/      pkgcache.go  # Ensure()/Inspect() — install or refresh the embedded template in Typst local packages
   typstcli/      typstcli.go  # CompileArgs/WatchArgs/PreviewArgs/Compile/Watch/Preview/Fonts/Available/TinymistAvailable
-  fonts/         fonts.go     # Required/Missing/Table/Warn — font preflight
+                 filter.go    # captures typst's per-family "unknown font family" warnings so Compile can return them
+  fonts/         fonts.go     # Missing/Table/Warn — font preflight; SubstitutionWarning — what the compile actually reported
   scaffold/      scaffold.go  # Data/Default/Markdown/Write — mdtypst init scaffold
   ui/            ui.go        # OK/Err/Info/Check/Cross/HuhTheme/FangColorScheme — shared styles
 templates/                    # Embedded template package (go:embed)
@@ -467,6 +468,10 @@ The bundled package's version is independent of the binary's release tag. Bump i
 6. `-t/--template` is consumed by the CLI; unknown flags after `--` pass to typst
 7. The driver is always named `.<stem>.mdtypst.typ` (leading dot keeps it hidden and gitignored)
 8. Font preflight (`fonts.Warn`) runs only on output-producing invocations (output path is present)
+9. Font substitution is never swallowed. Typst warns per unresolvable family and still exits 0, so
+   `typstcli.Compile` captures those lines and returns them in `CompileResult.UnresolvedFonts`;
+   `compile` prints one deduplicated `font substitution:` line and, with `--strict-fonts`, fails.
+   The stderr filter may only drop a line whose content it has preserved and re-emitted
 
 ### Testing Checklist
 
@@ -502,9 +507,13 @@ The bundled package's version is independent of the binary's release tag. Bump i
 - For custom packages, ensure the version directory exists
 
 **Font warnings:**
-- Run `mdtypst check` to see which fonts are missing
+- `compile` prints `font substitution: typst could not find ...` whenever typst failed to resolve a
+  requested family. It is expected and harmless when it names only the Windows/macOS fallbacks;
+  it is serious when it names a primary (Equity / Concourse / Triplicate) face
+- Run `mdtypst check` to see which *roles* are affected
 - Install Equity OT A, Concourse OT 3, Triplicate OT B (Matthew Butterick's fonts) for full fidelity
 - Documents compile fine with fallbacks (Georgia / Arial / Courier New)
+- `--strict-fonts` turns any unresolved family into a non-zero exit, for unattended callers
 
 **Preview not working:**
 - `mdtypst preview` requires `tinymist` in PATH (`brew install tinymist` / `pacman -S tinymist`)

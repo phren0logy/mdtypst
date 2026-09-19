@@ -71,3 +71,21 @@ func Warn(installed []string) string {
 	}
 	return ui.Err.Render("no installed font for: " + strings.Join(miss, ", "))
 }
+
+// SubstitutionWarning renders what typst actually reported during a compile.
+//
+// This is deliberately an observation, not a verdict. Warn (above) is a
+// preflight against the roles this package knows about, so it says nothing
+// about a custom template and nothing about what the compile did. This one is
+// the compile's own account of itself: these are the families typst looked for
+// and did not find, so any text asking for them came out in something else.
+// Whether that something else is acceptable depends on the chain, which is why
+// the line points at `mdtypst check` rather than guessing.
+func SubstitutionWarning(unresolved []string) string {
+	if len(unresolved) == 0 {
+		return ""
+	}
+	return ui.Err.Render("font substitution: typst could not find " +
+		strings.Join(unresolved, ", ") +
+		" — text requesting those families was rendered in another face; run `mdtypst check`")
+}

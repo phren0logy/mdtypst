@@ -269,6 +269,7 @@ never saved to disk — only the PDF is.
 |------|--------|
 | `--var name=value` | Pre-fill or skip one prompt (repeatable). Note: lands in shell history. |
 | `--no-input` | Skip the form; use declared defaults and leave the rest blank. |
+| `--strict-fonts` | Exit non-zero if typst could not find every font family the document requested. See [Fonts](#fonts). |
 
 `{{today}}` is always available (`July 20, 2026`) without being declared, but
 only in documents that declare at least one `vars:` entry — a document with no
@@ -441,6 +442,37 @@ The bundled template is designed for Matthew Butterick's fonts:
 | Monospace | Triplicate OT B | Courier New |
 
 Documents compile correctly with fallbacks. Run `mdtypst check` to see which fonts are missing.
+
+### Font substitution is reported, never silent
+
+Typst does not fail when a font is missing. It walks the chain, uses the first
+family it can find — or one of its own embedded faces if it finds none — and
+exits 0. The only trace is a warning per unresolvable family on stderr.
+
+`mdtypst compile` collects those warnings and prints one deduplicated line:
+
+```
+font substitution: typst could not find georgia, times new roman, arial, courier new — text requesting those families was rendered in another face; run `mdtypst check`
+```
+
+On a machine that has the MBType fonts installed this line is expected and
+harmless: the template's chains deliberately name Windows and macOS faces that
+will not all be present anywhere. It becomes serious when it names a *primary*
+family, because then the role fell through to a generic face. `mdtypst check`
+tells you which roles are actually affected.
+
+For an unattended caller — a pipeline that compiles a document someone signs —
+a warning is not protection. Use `--strict-fonts`:
+
+```bash
+mdtypst compile report.md report.pdf --strict-fonts
+```
+
+It exits non-zero if typst could not find *every* family the document
+requested, so it will trip on the default template unless all of Georgia,
+Arial, Times New Roman and Courier New are installed alongside the MBType
+faces. That is the intended strictness for a signed document: either the PDF
+uses exactly the typefaces the template named, or the command fails.
 
 ## Limitations
 

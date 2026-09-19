@@ -50,9 +50,11 @@ Nothing is published yet. To ship v0.1.0:
 
 ## Known minor notes (non-blocking)
 
-- `watch` still streams typst's native output including `unknown font family` warnings; only
-  `compile` filters them (watch uses the multi-line "human" diagnostic format, which is harder to
-  line-filter cleanly). Acceptable for an interactive session.
+- `watch` still streams typst's native output including `unknown font family` warnings, one per
+  unresolvable family per span. `compile` collapses them into a single `font substitution:` line
+  (it passes `--diagnostic-format short`; watch uses the multi-line "human" format, which is
+  harder to line-filter cleanly). Neither one hides them any more. Acceptable for an interactive
+  session; `--strict-fonts` exists for unattended ones and is `compile`-only.
 - The bash tool (pre-rewrite) is preserved at the `bash-final` git tag.
 
 ## References

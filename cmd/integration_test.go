@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -144,5 +145,129 @@ func TestCompileRefreshesStaleTemplatePackage(t *testing.T) {
 	}
 	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
 		t.Fatalf("expected non-empty PDF after refresh: %v", err)
+	}
+}
+
+// fontProbeTemplate asks for a font family that cannot exist on any machine, so
+// the compile is guaranteed to fall through to whatever typst has embedded.
+// That is precisely the failure this warning exists for: a downstream tool
+// compiles a document it intends to sign, gets exit 0 and a valid PDF, and the
+// PDF is in the wrong typeface. Before the fix, typst's warning was dropped on
+// the floor and nothing anywhere said so.
+//
+// MEASURED (typst 0.15.1): `typst compile --diagnostic-format short` emits
+// `<file>:<line>:<col>: warning: unknown font family: <family>` for each
+// unresolvable entry and still exits 0.
+const fontProbeFamily = "Mdtypst Nonexistent Probe Face"
+
+const fontProbeTemplate = `#let template(..args, body) = {
+  set text(font: ("` + fontProbeFamily + `",))
+  body
+}`
+
+func TestCompileWarnsWhenARequestedFontIsMissing(t *testing.T) {
+	if !typstcli.Available() {
+		t.Skip("typst not installed")
+	}
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
+	if _, err := pkgcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
+	tmp := t.TempDir()
+	tplPath := filepath.Join(tmp, "probe.typ")
+	if err := os.WriteFile(tplPath, []byte(fontProbeTemplate), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mdPath := filepath.Join(tmp, "doc.md")
+	if err := os.WriteFile(mdPath, []byte("---\ntitle: \"Font probe\"\n---\n\n# Heading\n\nBody text.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "doc.pdf")
+
+	var stderr bytes.Buffer
+	c := NewRoot()
+	c.SetErr(&stderr)
+	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("compile should still succeed (typst exits 0 on a font fallback): %v", err)
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("expected a non-empty PDF: %v", err)
+	}
+	// typst lowercases the family name it echoes back, so compare that way.
+	if got := strings.ToLower(stderr.String()); !strings.Contains(got, strings.ToLower(fontProbeFamily)) {
+		t.Fatalf("stderr did not name the substituted font family.\nwant substring: %q\ngot: %q", fontProbeFamily, stderr.String())
+	}
+}
+
+// --strict-fonts is the surface for an unattended caller: a warning it may
+// never read is no protection, an exit status is.
+func TestCompileStrictFontsFailsOnSubstitution(t *testing.T) {
+	if !typstcli.Available() {
+		t.Skip("typst not installed")
+	}
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
+	if _, err := pkgcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
+	tmp := t.TempDir()
+	tplPath := filepath.Join(tmp, "probe.typ")
+	if err := os.WriteFile(tplPath, []byte(fontProbeTemplate), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mdPath := filepath.Join(tmp, "doc.md")
+	if err := os.WriteFile(mdPath, []byte("---\ntitle: \"Font probe\"\n---\n\n# Heading\n\nBody text.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "doc.pdf")
+
+	var stderr bytes.Buffer
+	c := NewRoot()
+	c.SetErr(&stderr)
+	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath, "--strict-fonts"})
+	err := c.Execute()
+	if err == nil {
+		t.Fatal("--strict-fonts must fail when a requested font family was unavailable")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(fontProbeFamily)) {
+		t.Errorf("--strict-fonts error should name the family; got %q", err)
+	}
+}
+
+// The other half of the contract: a compile whose fonts all resolve must not
+// invent a warning, and --strict-fonts must not fail it.
+func TestCompileStrictFontsPassesWhenEveryFamilyResolves(t *testing.T) {
+	if !typstcli.Available() {
+		t.Skip("typst not installed")
+	}
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
+	if _, err := pkgcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
+	tmp := t.TempDir()
+	// No font is named at all, so the document uses typst's default family and
+	// there is nothing to resolve or substitute.
+	tplPath := filepath.Join(tmp, "plain.typ")
+	if err := os.WriteFile(tplPath, []byte(`#let template(..args, body) = { body }`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mdPath := filepath.Join(tmp, "doc.md")
+	if err := os.WriteFile(mdPath, []byte("---\ntitle: \"Plain\"\n---\n\n# Heading\n\nBody text.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "doc.pdf")
+
+	var stderr bytes.Buffer
+	c := NewRoot()
+	c.SetErr(&stderr)
+	c.SetArgs([]string{"compile", mdPath, out, "-t", tplPath, "--strict-fonts"})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("--strict-fonts must not fail a compile with no unresolved families: %v\nstderr: %s", err, stderr.String())
+	}
+	if strings.Contains(stderr.String(), "font substitution") {
+		t.Errorf("unexpected substitution warning: %q", stderr.String())
 	}
 }

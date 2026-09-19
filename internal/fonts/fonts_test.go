@@ -1,6 +1,9 @@
 package fonts
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMissingRoles(t *testing.T) {
 	// Only the body font present (the generics don't count toward a role).
@@ -26,6 +29,20 @@ func TestTitleRoleSatisfiedByFallback(t *testing.T) {
 	for _, m := range Missing(installed) {
 		if m == "Cover title" {
 			t.Error("Cover title should be satisfied by the Concourse OT 4 fallback")
+		}
+	}
+}
+
+// SubstitutionWarning is the only thing a caller sees when typst falls back, so
+// it has to name every family and stay empty when nothing was substituted.
+func TestSubstitutionWarning(t *testing.T) {
+	if got := SubstitutionWarning(nil); got != "" {
+		t.Errorf("SubstitutionWarning(nil) = %q, want empty", got)
+	}
+	got := SubstitutionWarning([]string{"equity ot a", "georgia"})
+	for _, want := range []string{"equity ot a", "georgia", "font substitution"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("SubstitutionWarning missing %q; got %q", want, got)
 		}
 	}
 }
