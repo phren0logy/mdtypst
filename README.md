@@ -269,6 +269,8 @@ never saved to disk — only the PDF is.
 |------|--------|
 | `--var name=value` | Pre-fill or skip one prompt (repeatable). Note: lands in shell history. |
 | `--no-input` | Skip the form; use declared defaults and leave the rest blank. |
+| `--strict-fonts` | Exit non-zero if a typographic role resolved to no installed font, or a font diagnostic could not be read. See [Fonts](#fonts). |
+| `--require-font NAME` | Exit non-zero if that exact family was unavailable (repeatable). See [Fonts](#fonts). |
 
 `{{today}}` is always available (`July 20, 2026`) without being declared, but
 only in documents that declare at least one `vars:` entry — a document with no
@@ -442,6 +444,82 @@ The bundled template is designed for Matthew Butterick's fonts:
 
 Documents compile correctly with fallbacks. Run `mdtypst check` to see which fonts are missing.
 
+### Font substitution is reported, never silent
+
+Typst does not fail when a font is missing. It walks the chain, uses the first
+family it can find — or one of its own embedded faces if it finds none — and
+exits 0. The only trace is a warning per unresolvable family on stderr.
+
+`mdtypst compile` collects those warnings and prints one deduplicated line:
+
+```
+fonts: typst did not find "courier new", "georgia", "times new roman", "arial" — each font list falls through to its next entry; run `mdtypst check` to see which roles resolved
+```
+
+This line is normal. The template's chains name Windows and macOS faces on
+purpose, so some entry is unavailable on every machine. It is an observation,
+not an alarm — and deliberately not a verdict, because typst's output cannot
+support one: **a chain where nothing resolved produces exactly the same
+warnings as a chain whose fallback worked.** Neither the number of lines nor
+the names in them tell you whether the document came out right.
+
+Two questions *can* be answered exactly, and each has a flag.
+
+#### `--strict-fonts` — did a typographic role resolve to nothing?
+
+```bash
+mdtypst compile report.md report.pdf --strict-fonts
+```
+
+Exits non-zero if any role (Body, Headings, Cover title, Monospace) has no
+installed font, which is the question a pipeline compiling a document someone
+signs actually asks. It is answered from `typst fonts`, not from the warning
+text, so the normal line above never trips it: on a machine with the MBType
+faces installed, `--strict-fonts` passes.
+
+It also refuses if a font-related diagnostic could not be parsed. The family
+list is built by matching typst's wording; if a release rephrases it the list
+silently empties, and a gate that read that as "nothing wrong" would fail open
+into the exact defect this reporting exists to prevent. Unreadable lines are
+quoted in the error so the parser can be fixed.
+
+The role table describes the *bundled* template's chains, so with `-t` it does
+not apply. `--strict-fonts` says so and checks only the readability rule — this
+is a question mdtypst does not answer today, not one that cannot be answered
+([#8](https://github.com/phren0logy/mdtypst/issues/8) sketches how).
+
+#### `--require-font NAME` — was this exact family available?
+
+```bash
+mdtypst compile report.md report.pdf --require-font "Equity OT A" --require-font "Concourse OT 3"
+```
+
+Repeatable. Exits non-zero if typst could not find that family. It needs no
+knowledge of the template, so it is the gate for a custom one. Like
+`--strict-fonts`, it refuses outright if a font diagnostic could not be parsed,
+rather than reading an empty family list as "the family was there".
+
+#### `--allow-unmeasured-typst`
+
+`--require-font`, and `--strict-fonts` under `-t`, read only what mdtypst could
+parse out of typst's diagnostics. There is no second source underneath them, so
+if a typst release rephrases one noun those gates go *silent* rather than
+degrading — measured: `unknown font family:` → `unknown face:` and both lists
+come back empty. No vocabulary list wins that race.
+
+So those two gates refuse outright on a typst release whose diagnostic wording
+mdtypst has not measured. Pin typst to the measured series, or pass
+`--allow-unmeasured-typst` to accept the risk explicitly — which, unlike a
+constant quietly bumped in this repo, shows up in a CI log.
+
+`--strict-fonts` on the bundled template only *notes* an unmeasured version,
+because there it has the installed-font check underneath it: a rewording
+degrades that gate to a sound check rather than to silence.
+
+A rejected document is never left at the output path: typst compiles to a
+scratch file beside the destination and it is moved into place only once the
+compile and the gates have passed.
+
 ## Limitations
 
 - **Math is not supported in v1.** cmarker does not render inline (`$...$`) or display (`$$...$$`) math — such text passes through literally as plain text. No MathJax, MiTeX, or Typst math integration is wired. If your document needs math, use a raw Typst file instead.
@@ -455,3 +533,17 @@ template = "~/templates/default.typ"
 ```
 
 See `config.toml.example` for all options.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+The bundled Typst template (`templates/`) is MIT under the same terms; no font
+files are distributed with mdtypst. The MBType faces named by the default
+template (Equity, Concourse, Triplicate) are Matthew Butterick's commercial
+fonts and must be licensed and installed separately — mdtypst only asks Typst
+for them by name.
+
+Every module in the dependency tree is MIT, BSD-2/3-Clause, or Apache-2.0
+(`github.com/spf13/cobra`, `gopkg.in/yaml.v3`, and — on Windows builds —
+`github.com/inconshreveable/mousetrap`). Nothing is copyleft.

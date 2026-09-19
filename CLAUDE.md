@@ -60,6 +60,7 @@ cmd/
   preview.go                  # preview subcommand (tinymist live browser preview)
   init.go                     # init subcommand (Huh interactive form on TTY)
   check.go                    # check subcommand (template-package state + font preflight table)
+  fontgate.go                 # --strict-fonts / --require-font gates; pendingOutput (scratch-then-rename)
   resolve.go                  # resolveTemplate() — priority: flag > frontmatter > config > default
 internal/
   config/        config.go    # Read ~/.config/mdtypst/config.toml → template key
@@ -68,7 +69,8 @@ internal/
   driver/        driver.go    # Render(), Path(), Write() — generate the .typ driver
   pkgcache/      pkgcache.go  # Ensure()/Inspect() — install or refresh the embedded template in Typst local packages
   typstcli/      typstcli.go  # CompileArgs/WatchArgs/PreviewArgs/Compile/Watch/Preview/Fonts/Available/TinymistAvailable
-  fonts/         fonts.go     # Required/Missing/Table/Warn — font preflight
+                 filter.go    # captures typst's per-family "unknown font family" warnings so Compile can return them
+  fonts/         fonts.go     # Missing/Table/Warn — role preflight; SubstitutionNote/RequireUnresolved — what the compile reported
   scaffold/      scaffold.go  # Data/Default/Markdown/Write — mdtypst init scaffold
   ui/            ui.go        # OK/Err/Info/Check/Cross/HuhTheme/FangColorScheme — shared styles
 templates/                    # Embedded template package (go:embed)
@@ -467,6 +469,34 @@ The bundled package's version is independent of the binary's release tag. Bump i
 6. `-t/--template` is consumed by the CLI; unknown flags after `--` pass to typst
 7. The driver is always named `.<stem>.mdtypst.typ` (leading dot keeps it hidden and gitignored)
 8. Font preflight (`fonts.Warn`) runs only on output-producing invocations (output path is present)
+9. Font substitution is never swallowed. Typst warns per unresolvable family and still exits 0, so
+   `typstcli.Compile` captures those lines and returns them in `CompileResult.UnresolvedFonts`;
+   `compile` prints one deduplicated `fonts:` note. The stderr filter may only drop a line whose
+   content it has preserved and re-emitted
+10. **A chain that resolved to nothing and a chain whose fallback worked produce identical typst
+    output** (MEASURED, 0.15.1). Never gate on the bare presence of unresolved families — that
+    fires on every correct compile. The two answerable questions are `fonts.Missing` (did a ROLE
+    resolve to nothing? bundled template only) behind `--strict-fonts`, and
+    `fonts.RequireUnresolved` (was family X available? template-independent) behind
+    `--require-font`. See `cmd/fontgate.go`
+11. A font diagnostic that does not parse is recorded in `CompileResult.UnparsedFontDiagnostics`
+    and makes **every** armed gate refuse, not just `--strict-fonts`. The recogniser is a
+    positive string match on typst's wording, so it must fail closed when that wording changes
+    — and `--require-font`, the gate custom-template users are sent to, reads the same list
+13. **The role gate is the union of `fonts.Missing` and `fonts.UnsatisfiedRoles`, and both halves
+    must be exact.** Missing reads `typst fonts` (wording-independent); UnsatisfiedRoles reads the
+    parsed diagnostics (exact about what the compile did). `resolve` compares WHOLE family names —
+    it used to substring-match, so "Equity A Caps" satisfied the role font "Equity A" while the
+    PDF body rendered in typst's embedded face, and one noun rewording collapsed the union onto
+    that hole (MEASURED)
+14. **`Roles` must stay an ordered subsequence of the template's chains** — `TestRolesMatchTemplateChains`
+    parses the embedded `lib.typ`. A Roles entry the template never names is never looked for by
+    typst, so UnsatisfiedRoles reports that role permanently satisfied with no symptom
+15. **A gate with no wording-independent floor refuses an unmeasured typst series.** That is
+    `--require-font`, and `--strict-fonts` under `-t`. Escape hatch: `--allow-unmeasured-typst`.
+    `--strict-fonts` on the bundled template only notes it, because Missing is underneath
+12. A rejected PDF is never left at the caller's path: `compile` writes to a scratch file beside
+    the destination (`cmd/fontgate.go`, `pendingOutput`) and renames only after the gates pass
 
 ### Testing Checklist
 
@@ -502,9 +532,15 @@ The bundled package's version is independent of the binary's release tag. Bump i
 - For custom packages, ensure the version directory exists
 
 **Font warnings:**
-- Run `mdtypst check` to see which fonts are missing
+- `compile` prints `font substitution: typst could not find ...` whenever typst failed to resolve a
+  requested family. It is expected and harmless when it names only the Windows/macOS fallbacks;
+  it is serious when it names a primary (Equity / Concourse / Triplicate) face
+- Run `mdtypst check` to see which *roles* are affected
 - Install Equity OT A, Concourse OT 3, Triplicate OT B (Matthew Butterick's fonts) for full fidelity
 - Documents compile fine with fallbacks (Georgia / Arial / Courier New)
+- `--strict-fonts` fails when a ROLE resolved to nothing, or when a font diagnostic could not be
+  read; `--require-font NAME` fails when that exact family was unavailable. Neither fires merely
+  because a fallback entry was missing, which is the normal case on every machine
 
 **Preview not working:**
 - `mdtypst preview` requires `tinymist` in PATH (`brew install tinymist` / `pacman -S tinymist`)

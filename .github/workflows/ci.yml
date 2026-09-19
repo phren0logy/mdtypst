@@ -3,10 +3,24 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Every font test needs the real binary. Without this the suite would
+      # t.Skip its way to green if the setup step below silently failed,
+      # reporting success with zero coverage of the thing it protects.
+      MDTYPST_REQUIRE_TYPST: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: "stable" }
+      # Must stay inside the series named by diagnosticsMeasuredPrefix in
+      # internal/typstcli/typstcli.go — every MEASURED claim about typst's
+      # diagnostic wording was taken from 0.15.1, and
+      # TestVersionReportsInstalledTypst fails if the runner drifts out of it.
       - uses: typst-community/setup-typst@v4
-        with: { typst-version: "0.15.0" }
+        with: { typst-version: "0.15.1" }
+      # No repo-wide `gofmt -l` gate here: five files predating this workflow
+      # are unformatted, and on one of them gofmt rewrites an escaped quote
+      # inside a comment into a different character. Formatting them is a
+      # separate change; everything touched since is gofmt-clean.
+      - run: go vet ./...
       - run: go test ./...
