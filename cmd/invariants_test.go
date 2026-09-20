@@ -3,10 +3,14 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/phren0logy/mdtypst/internal/fontcache"
+	"github.com/phren0logy/mdtypst/internal/fonts"
 	"github.com/phren0logy/mdtypst/internal/pkgcache"
+	"github.com/phren0logy/mdtypst/internal/typstcli"
 )
 
 // The two invariants that make a user-supplied template and a user-supplied
@@ -197,5 +201,146 @@ func TestTemplateSpecResolvesFromFrontmatterAsWellAsTheFlag(t *testing.T) {
 	}
 	if !strings.Contains(string(drv), `#import "@local/mdtypst:`) {
 		t.Errorf("the helper import must name @local/mdtypst; got:\n%s", drv)
+	}
+}
+
+// INVARIANT 3: a font mdtypst BUNDLES is a font the compile can find.
+//
+// typst discovers fonts from the system and from `--font-path`, never from a Go
+// binary. So before `internal/fontcache` existed, compiling the shipped example
+// on a stock machine printed `no installed font for: heading-font, title-font`
+// while the font files sat inside the binary printing it — two of four roles
+// resolving to nothing, in the default template, which is the exact
+// silent-substitution class the rest of this file exists to prevent.
+//
+// The mutation this pins: make `typstcli.fontPathArgs` return nil, and the
+// bundled family stops being visible on a machine that has no system copy.
+//
+// Deliberately not asserted as "heading-font resolved", because a developer
+// machine may carry an installed Source Sans 3 and the test would pass on that
+// instead. The assertion is that the family typst enumerates comes from the
+// cache directory this run controls.
+func TestABundledFontIsVisibleToTypst(t *testing.T) {
+	requireTypst(t)
+	dir := filepath.Join(t.TempDir(), "fonts")
+	t.Setenv(fontcache.DirEnv, dir)
+
+	if _, err := fontcache.Ensure(); err != nil {
+		t.Fatalf("could not install the bundled fonts: %v", err)
+	}
+	installed, err := typstcli.Fonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(installed, func(f string) bool {
+		return strings.EqualFold(strings.TrimSpace(f), "Source Sans 3")
+	}) {
+		t.Fatalf("typst cannot see the bundled Source Sans 3 after fontcache installed it to %s.\n"+
+			"Both of the default template's sans roles lead with that family, so this is two of four roles resolving to nothing.\n"+
+			"typst listed %d families.", dir, len(installed))
+	}
+}
+
+// ...and the preflight agrees with the compile about it. The two read the same
+// font list on purpose: a compile that can see a bundled family while
+// `typst fonts` cannot makes the role gate report a role missing from a
+// document that rendered it correctly, and the reverse, which is worse.
+func TestTheBundledFontSatisfiesTheDefaultTemplatesSansRoles(t *testing.T) {
+	requireTypst(t)
+	t.Setenv(fontcache.DirEnv, filepath.Join(t.TempDir(), "fonts"))
+	if _, err := fontcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	installed, err := typstcli.Fonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range fonts.Resolve(fonts.BundledChains(), installed) {
+		if r.Family == "" {
+			t.Errorf("%s resolved to nothing with the bundled fonts installed: chain %v", r.Label(), r.Families)
+		}
+	}
+}
+
+// INVARIANT 4 (a warning, not a refusal): a template that cannot deliver its
+// own conventions says so.
+//
+// The driver imports `signature-block` and `appendix` from the bundled package
+// whatever template is in play — invariant 2 above, and the thing that lets a
+// user template export only `template`. The flip side is that a template which
+// DEFINES either helper has defined something the driver never calls: the
+// document renders with the bundled helper's wording, at exit 0, silently. A
+// forensic template whose `signature-block` closes "Respectfully Submitted,"
+// gets "Sincerely," and nothing is said.
+//
+// `..rest` makes it worse rather than better: a named parameter the template
+// stopped declaring is swallowed by the sink instead of rejected, so a dropped
+// `subject` is silent too. The helper case is the one mdtypst can detect from
+// outside the document, so it is the one it reports.
+//
+// The mutation this pins: delete the ShadowedHelperNote call in
+// runFontPreflight.
+func TestATemplateThatShadowsADriverHelperIsToldSo(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
+	md, out := fixture(t)
+	tpl := filepath.Join(filepath.Dir(md), "house.typ")
+	source := `#let body-font = ("Libertinus Serif")
+#let signature-block(name: "", credentials: (), closing: "Respectfully Submitted,") = { name }
+#let appendix(file-content, title: "Appendix: Sources of Information", source: none) = { title }
+#let template(..rest, body) = { body }
+`
+	if err := os.WriteFile(tpl, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	stderr, err := runCompile(t, md, out, "-t", tpl)
+	if err != nil {
+		t.Fatalf("this is a warning, never a refusal: %v", err)
+	}
+	if _, statErr := os.Stat(out); statErr != nil {
+		t.Fatalf("the PDF must still be delivered: %v", statErr)
+	}
+	for _, want := range []string{
+		"signature-block", "appendix",
+		"@local/mdtypst", "never called",
+		// The remedy, not just the diagnosis: both are reachable from
+		// frontmatter, and a warning that does not say how is a dead end.
+		"closing", "appendix-title",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the note should mention %q; got %q", want, stderr)
+		}
+	}
+}
+
+// ...and it stays quiet for a template that does not shadow anything, or the
+// warning is noise on every run and gets ignored.
+func TestATemplateThatShadowsNothingGetsNoNote(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
+	md, out := fixture(t)
+	tpl := houseTemplate(t, filepath.Dir(md))
+
+	stderr, err := runCompile(t, md, out, "-t", tpl)
+	if err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+	if strings.Contains(stderr, "never called") {
+		t.Errorf("a template defining no helper must produce no shadowing note; got %q", stderr)
+	}
+}
+
+// The bundled template DEFINES both helpers in its lib.typ and is also the
+// package the driver imports them from, so it shadows nothing. A note here
+// would fire on every default compile, which is how a warning stops being read.
+func TestTheBundledTemplateGetsNoShadowingNote(t *testing.T) {
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
+	md, out := fixture(t)
+
+	stderr, err := runCompile(t, md, out)
+	if err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+	if strings.Contains(stderr, "never called") {
+		t.Errorf("the bundled template supplies the helpers; it cannot shadow them. Got %q", stderr)
 	}
 }

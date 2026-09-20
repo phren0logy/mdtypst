@@ -71,14 +71,18 @@ func Dir() string {
 	if pp := os.Getenv("TYPST_PACKAGE_PATH"); pp != "" {
 		return filepath.Join(pp, "local", "mdtypst", templateref.Version)
 	}
-	return filepath.Join(dataDir(), "typst", "packages", "local", "mdtypst", templateref.Version)
+	return filepath.Join(DataDir(), "typst", "packages", "local", "mdtypst", templateref.Version)
 }
 
-// dataDir returns the platform data directory in which the Typst CLI looks
+// DataDir returns the platform data directory in which the Typst CLI looks
 // for local packages (it uses Rust's dirs::data_dir): on macOS that is
 // ~/Library/Application Support — not the XDG path, which Typst ignores on
 // macOS — and on Linux it is $XDG_DATA_HOME (default ~/.local/share).
-func dataDir() string {
+//
+// Exported because internal/fontcache writes the bundled fonts into the same
+// per-user tree, and two copies of this platform rule would be two chances to
+// get the macOS case wrong.
+func DataDir() string {
 	if runtime.GOOS == "darwin" {
 		home, _ := os.UserHomeDir()
 		return filepath.Join(home, "Library", "Application Support")

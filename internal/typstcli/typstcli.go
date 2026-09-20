@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/phren0logy/mdtypst/internal/fontcache"
 )
 
 func Available() bool { _, err := exec.LookPath("typst"); return err == nil }
@@ -33,8 +35,36 @@ func inputArgs(values map[string]string) []string {
 	return a
 }
 
-func CompileArgs(root, driver, out, mdfile string, values map[string]string) []string {
+// fontPathArgs renders the bundled-font directory as a typst --font-path flag.
+//
+// **Every typst invocation gets the same one, `fonts` included.** They have to
+// agree: `Fonts()` is what the role preflight and the --strict-fonts floor read,
+// so a compile that can see Source Sans 3 while `typst fonts` cannot would make
+// the gate report a role missing from a document that rendered it correctly —
+// and the reverse, which is worse. This is the same property
+// `apps/web/cli/lib/report-fonts.ts` relies on from the other side.
+//
+// --font-path ADDS a directory (DOCUMENTED: `typst compile --help`, typst
+// 0.15.1 (9dfd3a08), "Adds additional directories that are recursively searched
+// for fonts"), so an installed system copy of the same family is still found
+// and nothing a user already had stops working.
+//
+// Empty when the bundled fonts are not installed, so a user whose data
+// directory could not be written gets the pre-existing behaviour rather than a
+// flag pointing at nothing. MEASURED, same typst: a --font-path naming a
+// missing directory is accepted and ignored, so this guard is belt-and-braces
+// rather than load-bearing — but a future typst that rejected it would
+// otherwise break every command at once.
+func fontPathArgs() []string {
+	if !fontcache.Installed() {
+		return nil
+	}
+	return []string{"--font-path", fontcache.Dir()}
+}
+
+func CompileArgs(root, driver, out, mdfile string, values map[string]string, fontPath []string) []string {
 	a := []string{"compile", "--root", root, "--input", "mdfile=" + mdfile}
+	a = append(a, fontPath...)
 	a = append(a, inputArgs(values)...)
 	a = append(a, "--diagnostic-format", "short", driver)
 	if out != "" {
@@ -43,8 +73,9 @@ func CompileArgs(root, driver, out, mdfile string, values map[string]string) []s
 	return a
 }
 
-func WatchArgs(root, driver, out, mdfile string, values map[string]string, passthrough []string) []string {
+func WatchArgs(root, driver, out, mdfile string, values map[string]string, fontPath []string, passthrough []string) []string {
 	a := []string{"watch", "--root", root, "--input", "mdfile=" + mdfile}
+	a = append(a, fontPath...)
 	a = append(a, inputArgs(values)...)
 	a = append(a, driver)
 	if out != "" {
@@ -89,7 +120,7 @@ func Compile(stderr io.Writer, root, driver, out, mdfile string, values map[stri
 	if stderr == nil {
 		stderr = os.Stderr
 	}
-	cmd := exec.Command("typst", CompileArgs(root, driver, out, mdfile, values)...)
+	cmd := exec.Command("typst", CompileArgs(root, driver, out, mdfile, values, fontPathArgs())...)
 	// compile uses --diagnostic-format short (one line per diagnostic), so the
 	// per-entry "unknown font family" warnings can be captured line-by-line and
 	// replaced with a single summary the caller emits. Every other stderr line
@@ -138,8 +169,9 @@ func DiagnosticsMeasuredFor(version string) bool {
 // claims, for use in messages.
 const MeasuredVersionSeries = diagnosticsMeasuredPrefix + "x"
 
-func PreviewArgs(root, driver, mdfile string, values map[string]string, passthrough []string) []string {
+func PreviewArgs(root, driver, mdfile string, values map[string]string, fontPath []string, passthrough []string) []string {
 	a := []string{"preview", "--root", root, "--input", "mdfile=" + mdfile}
+	a = append(a, fontPath...)
 	a = append(a, inputArgs(values)...)
 	a = append(a, driver)
 	return append(a, passthrough...)
@@ -147,19 +179,29 @@ func PreviewArgs(root, driver, mdfile string, values map[string]string, passthro
 
 // Preview runs tinymist's live browser preview against the driver.
 func Preview(root, driver, mdfile string, values map[string]string, passthrough []string) error {
-	cmd := exec.Command("tinymist", PreviewArgs(root, driver, mdfile, values, passthrough)...)
+	// tinymist takes --font-path with the same meaning (DOCUMENTED:
+	// `tinymist preview --help`, "Add additional directories that are
+	// recursively searched for fonts"), so the preview is set in the same
+	// faces as the compile rather than in whatever the machine happens to
+	// have.
+	cmd := exec.Command("tinymist", PreviewArgs(root, driver, mdfile, values, fontPathArgs(), passthrough)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }
 
 func Watch(root, driver, out, mdfile string, values map[string]string, passthrough []string) error {
-	cmd := exec.Command("typst", WatchArgs(root, driver, out, mdfile, values, passthrough)...)
+	cmd := exec.Command("typst", WatchArgs(root, driver, out, mdfile, values, fontPathArgs(), passthrough)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }
 
+// Fonts lists the families typst can see, INCLUDING the bundled ones.
+//
+// It must enumerate exactly the set a compile sees — see fontPathArgs. A
+// mismatch here does not produce a wrong document; it produces a wrong verdict
+// about one, in both directions.
 func Fonts() ([]string, error) {
-	out, err := exec.Command("typst", "fonts").Output()
+	out, err := exec.Command("typst", append([]string{"fonts"}, fontPathArgs()...)...).Output()
 	if err != nil {
 		return nil, err
 	}

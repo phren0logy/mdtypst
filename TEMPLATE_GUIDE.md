@@ -156,6 +156,26 @@ against your template can still declare `signature:` and `appendix:` in its
 frontmatter and get those sections. You do not have to provide them, and you do
 not have to import them.
 
+⚠️ **The flip side: defining either helper in your template does nothing.** The
+driver never imports them from you, so a `signature-block` of your own with a
+different closing, or an `appendix` with a different heading, is code that is
+never called — and the document renders with the bundled wording at exit 0.
+`mdtypst compile` prints a note when it sees this, and the remedy is
+frontmatter, which reaches the bundled helper:
+
+```yaml
+appendix-title: "Appendix A: Records Reviewed"
+signature:
+  name: "..."
+  closing: "Respectfully Submitted,"
+```
+
+Note also that `..rest` absorbs any named parameter you stop declaring, so a
+dropped `subject:` or `confidentiality:` is silent in the same way — the sink
+that makes unknown frontmatter keys harmless also makes a removed one
+invisible. If your template carries conventions a document depends on, pin them
+with a test against the rendered PDF rather than trusting the signature.
+
 The same three template spellings are fed from `-t`, from the `template:`
 frontmatter key, and from `~/.config/mdtypst/config.toml`, and all three resolve
 identically: a local `.typ` path, an `@`-prefixed package spec, or the bundled

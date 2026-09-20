@@ -453,25 +453,25 @@ in the chain it sits. It reads the chain out of whichever template it is given,
 so `mdtypst check -t ./house.typ` reports on that template rather than on this
 one.
 
-### Source Sans 3 is bundled
+### Source Sans 3 is bundled, and mdtypst installs it for you
 
-The two faces the template asks for — Regular and Semibold — ship in
-`fonts/source-sans-3/`, under the SIL Open Font License 1.1, with the licence
-text beside them and the provenance recorded in [NOTICE](NOTICE). They are the
+The two faces the template asks for — Regular and Semibold — are embedded in the
+binary, under the SIL Open Font License 1.1, with the licence text embedded
+alongside them and the provenance recorded in [NOTICE](NOTICE). They are the
 files from the `3.052R` release of
 [adobe-fonts/source-sans](https://github.com/adobe-fonts/source-sans), verified
 by digest.
 
-typst does not discover fonts from a repository on its own, so to use the
-bundled copies rather than an installed one, point typst at the directory:
+typst discovers fonts from the system and from `--font-path`, never from a Go
+binary, so mdtypst writes them out on first run — beside the template package,
+under `~/.local/share/mdtypst/fonts` (`~/Library/Application Support/mdtypst/fonts`
+on macOS) — and passes `--font-path` on every `compile`, `watch`, `preview` and
+`typst fonts` invocation. Set `MDTYPST_FONT_DIR` to put them somewhere else.
 
-```bash
-export TYPST_FONT_PATHS=/path/to/mdtypst/fonts/source-sans-3
-```
-
-Or install them however the machine installs fonts. Neither is required —
-without them the sans roles fall through to Arial or Helvetica, and the document
-still compiles.
+`--font-path` *adds* a directory, so a system copy of the same family is still
+found and nothing you already had stops working. If the directory cannot be
+written, mdtypst says so and carries on: the sans roles fall through to Arial or
+Helvetica, exactly as they did before the fonts were bundled.
 
 Source Sans 3 rather than the system sans for a second reason: typst does not
 synthesize small caps, so a face without `smcp` renders `smallcaps()` as

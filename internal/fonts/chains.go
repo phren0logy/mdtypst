@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"charm.land/lipgloss/v2/table"
@@ -345,4 +346,93 @@ func dedupeByRole(chains []Chain) []Chain {
 var readFile = func(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	return string(b), err
+}
+
+// helperRe matches a `#let signature-block(...)` or `#let appendix(...)`
+// definition. Same permissiveness as chainRe: indentation and a trailing
+// comment are ordinary Typst.
+var helperRe = regexp.MustCompile(`(?m)^[ \t]*#let[ \t]+(signature-block|appendix)[ \t]*[(=]`)
+
+// ShadowedHelpers returns the driver-supplied helpers a user template defines
+// for itself and therefore does NOT get to supply.
+//
+// **The silent failure this names.** mdtypst's generated driver imports
+// `template` from whatever the document's `template:` key resolves to, but
+// imports `signature-block` and `appendix` from the bundled `@local/mdtypst`
+// package, always — see internal/driver. That is deliberate and it is what lets
+// a user template export only `template`. The consequence is that a template
+// which redefines either helper is redefining something the driver never asks
+// it for: the document renders with the BUNDLED helper's wording and defaults,
+// at exit 0, with nothing said.
+//
+// The cost is not cosmetic. A house template whose `signature-block` carries a
+// particular closing, or whose `appendix` carries a particular heading, is
+// recording a convention; a document compiled through mdtypst silently gets the
+// generic one instead. The remedy is a frontmatter key — `signature.closing:`
+// and `appendix-title:` both reach the bundled helper — and a warning is how a
+// user finds that out before signing something.
+//
+// Reported for local-file templates only. A `@package` template's source is not
+// somewhere this can read, and the bundled template is the one supplying the
+// helpers, so neither can shadow anything.
+func ShadowedHelpers(ref templateref.Ref, mdDir string) []string {
+	if ref.IsBundled() || strings.HasPrefix(ref.Import, "@") {
+		return nil
+	}
+	path := ref.Import
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(mdDir, filepath.FromSlash(ref.Import))
+	}
+
+	seen := map[string]bool{}
+	var found []string
+	// The template file and, as with the chains, a `lib.typ` beside it — which
+	// is where a copy of the bundled package keeps exactly these two.
+	for _, candidate := range []string{path, filepath.Join(filepath.Dir(path), "lib.typ")} {
+		source, err := readFile(candidate)
+		if err != nil {
+			continue
+		}
+		for _, m := range helperRe.FindAllStringSubmatch(source, -1) {
+			if seen[m[1]] {
+				continue
+			}
+			seen[m[1]] = true
+			found = append(found, m[1])
+		}
+	}
+	sort.Strings(found)
+	return found
+}
+
+// ShadowedHelperNote renders ShadowedHelpers as the one line a user needs, or
+// "" when there is nothing to say.
+func ShadowedHelperNote(helpers []string) string {
+	if len(helpers) == 0 {
+		return ""
+	}
+	remedies := map[string]string{
+		"signature-block": "`signature: { closing: \"...\" }`",
+		"appendix":        "`appendix-title: \"...\"`",
+	}
+	var keys []string
+	for _, h := range helpers {
+		if r, ok := remedies[h]; ok {
+			keys = append(keys, r)
+		}
+	}
+	msg := "this template defines " + strings.Join(helpers, " and ") +
+		", but the generated driver imports " + pluralHelper(len(helpers)) +
+		" from the bundled @local/mdtypst package, so the template's own version is never called"
+	if len(keys) > 0 {
+		msg += " — set " + strings.Join(keys, " and ") + " in the document's frontmatter to carry the wording across"
+	}
+	return ui.Info.Render("note: " + msg)
+}
+
+func pluralHelper(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
 }

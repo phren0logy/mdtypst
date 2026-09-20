@@ -503,6 +503,15 @@ The bundled package's version is independent of the binary's release tag. Bump i
     because Missing is underneath
 12. A rejected PDF is never left at the caller's path: `compile` writes to a scratch file beside
     the destination (`cmd/fontgate.go`, `pendingOutput`) and renames only after the gates pass
+16. **A user template that DEFINES `signature-block` or `appendix` has defined dead code**, because
+    the driver imports both from `@local/mdtypst` whatever template is in play. `fonts.ShadowedHelpers`
+    detects it and the preflight prints a note naming the frontmatter remedy (`signature.closing:`,
+    `appendix-title:`). Silent otherwise — and `..rest` hides a dropped named parameter the same way,
+    which is the same class and is NOT detected
+17. **The bundled fonts are embedded and installed, not merely committed.** `internal/fontcache`
+    writes them to `pkgcache.DataDir()/mdtypst/fonts` on startup and `typstcli` passes
+    `--font-path` on compile, watch, preview AND `typst fonts`. Before this, two of four roles in
+    the DEFAULT template resolved to nothing while the files sat in the binary
 
 ### Testing Checklist
 
@@ -518,6 +527,9 @@ The bundled package's version is independent of the binary's release tag. Bump i
 - [ ] `preview` (generates driver, runs `tinymist preview`; clear error when tinymist is missing)
 - [ ] Driver compiles standalone without `--input` (basename `default:` in `sys.inputs.at`)
 - [ ] `init` on TTY (interactive form) and non-TTY (uses defaults / `--no-input`); writes the driver beside the scaffold
+- [ ] The bundled fonts are installed on startup and `--font-path` reaches every typst invocation
+      (`TestABundledFontIsVisibleToTypst`, `TestFontPathReachesEveryInvocation`)
+- [ ] A template defining `signature-block`/`appendix` is warned about, not silently ignored
 - [ ] `check` (template-package state + font preflight table, exit 0 = all present, exit 1 = missing/stale package or missing fonts; note `main` refreshes the package before any subcommand, so a stale verdict here means the refresh could not be applied — e.g. an unwritable package directory)
 - [ ] Pass-through flags to typst (`-- --open`)
 - [ ] Non-.pdf output rejected with clear error
@@ -543,8 +555,11 @@ The bundled package's version is independent of the binary's release tag. Bump i
   it is serious when it names a chain's PREFERRED face
 - Run `mdtypst check` to see which *roles* are affected, and `mdtypst check -t <template>` for a
   template other than the bundled one
-- The one family the bundled template needs that no OS installs is Source Sans 3, and it ships in
-  `fonts/source-sans-3/` (OFL 1.1). Point `TYPST_FONT_PATHS` at that directory, or install it
+- The one family the bundled template needs that no OS installs is Source Sans 3. It is EMBEDDED in
+  the binary (`fonts/`, OFL 1.1), written out by `internal/fontcache` on startup, and passed to
+  every typst invocation as `--font-path`. **`typstcli.Fonts()` must carry the same flag as
+  `CompileArgs`** — they are the preflight's and the compile's view of the same question, and a
+  disagreement produces a wrong verdict about a correct document, or the reverse
 - Documents compile fine with fallbacks — and a missing font NEVER fails a compile
   (`TestAMissingFontWarnsAndNeverFailsACompile`); the refusal is opt-in, via the two gates below
 - `--strict-fonts` fails when a ROLE resolved to nothing, or when a font diagnostic could not be

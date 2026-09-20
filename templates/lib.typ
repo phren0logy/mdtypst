@@ -9,18 +9,26 @@
 #let margin-x = 1.5in
 #let margin-top = 1in
 #let margin-bottom = 1.25in
-// Letterspacing applied wherever small caps are set. Butterick asks for 5–12%
-// on caps and small caps; 8% sits mid-range, and the value is specified in `em`
-// so it scales with the size rather than with the face.
+// Letterspacing applied wherever small caps are set.
 //
-// MEASURED (typst 0.15.1 (9dfd3a08), `measure()` on "Records Reviewed" at
-// 12.5pt): the mean small-cap advance is 0.502em in Source Sans 3 Semibold and
-// 0.546em in Concourse OT 3 Semibold — the face this constant was originally
-// chosen against. 0.08em therefore reads as 15.9% of a glyph advance here where
-// it read as 14.6% there. That 1.3-point difference is inside the recommended
-// band at both ends, so the constant is carried over unchanged rather than
-// retuned; a number tuned to a face this template no longer names would be
-// worse than the general rule.
+// 0.08em is 8% OF THE EM, which is what puts it inside the 5–12% Butterick
+// recommends for caps and small caps. That band is a fraction of the em, so the
+// value satisfies it for any face whatsoever — changing the typeface cannot
+// move a number expressed in em out of a band expressed in em, and the original
+// choice therefore carries over to Source Sans 3 without needing a measurement
+// to justify it.
+//
+// What a measurement CAN say is how loose 8% of the em looks against the width
+// of the glyphs it separates, which does differ by face. MEASURED (typst 0.15.1
+// (9dfd3a08), `measure()` on a 16-character string at 12.5pt): the mean
+// small-cap advance is 0.502em in Source Sans 3 Semibold against 0.546em in
+// Concourse OT 3 Semibold, the face this constant was first set against. So the
+// same 0.08em is 15.9% of a glyph advance here where it was 14.7% there —
+// marginally looser, by about a point of ratio.
+//
+// That is an observation, not a reason to retune. It is well under the
+// difference between the ends of the recommended band, and a number tuned to a
+// face this template no longer names would be worse than the general rule.
 #let caps-tracking = 0.08em
 // Applied to the footer, which is set in sentence case rather than small caps,
 // so it is an ordinary mild loosening and not a caps-tracking decision.

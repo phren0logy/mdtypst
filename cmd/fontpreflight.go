@@ -49,6 +49,15 @@ func runFontPreflight(cmd *cobra.Command, ref templateref.Ref, md string, instal
 	for _, w := range src.Warnings {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note: "+w)
 	}
+	// Not about fonts, but it belongs to the same question — "will this
+	// template actually produce the document it describes?" — and it is read
+	// off the same file at the same moment. A template that redefines
+	// signature-block or appendix is redefining something the driver never
+	// asks it for, and today that is silent: see fonts.ShadowedHelpers.
+	if n := fonts.ShadowedHelperNote(fonts.ShadowedHelpers(ref, templateDir(md))); n != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), n)
+	}
+
 	p := fontPreflight{Chains: chains, Source: src}
 	if len(chains) == 0 {
 		return p
