@@ -57,9 +57,20 @@ Paths are resolved relative to the `.md` file (not the current working directory
 ```yaml
 template: ./my-template.typ          # beside the .md
 template: ../shared/template.typ     # parent directory
-template: ~/templates/template.typ   # home directory
 template: /abs/path/template.typ     # absolute path
 ```
+
+⚠️ **A leading `~/` is NOT expanded in `template:`.** MEASURED 2026-09-20,
+mdtypst at this commit: `template: "~/nope/template.typ"` generates a driver
+reading `#import "~/nope/template.typ"`, which Typst resolves as a directory
+literally named `~` beside the markdown — and a template placed there compiles
+from it. `resolveTemplate` (`cmd/resolve.go`) joins a relative spec to the
+markdown's directory before `templateref.Resolve` reaches `ExpandHome`, so the
+`~/` test never matches. Write the path out, or use one relative to the `.md`.
+
+(`~` does work where the shell cannot expand it for you: `ExpandHome` is
+reached for the output path, which you have to quote to protect `{{`/`}}` from
+the shell. It is the `template:` key specifically that does not.)
 
 **Important:** Assets referenced in your document (images, bibliography files, logos) must live at or below the directory containing the `.md` file. mdtypst sets Typst's `--root` to the document directory (or the common ancestor of the document directory and the template directory for local file templates). Files above that root are not accessible.
 
