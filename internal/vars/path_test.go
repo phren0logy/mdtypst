@@ -6,8 +6,8 @@ import (
 )
 
 func TestSlugWorkedExample(t *testing.T) {
-	got := Slug("In re: Estate of O'Brien, No. 24CV-1138")
-	want := "In-re-Estate-of-OBrien-No-24CV-1138"
+	got := Slug("In re: Estate of O'Doe, No. 00CV-0000")
+	want := "In-re-Estate-of-ODoe-No-00CV-0000"
 	if got != want {
 		t.Errorf("Slug = %q, want %q", got, want)
 	}
@@ -95,14 +95,14 @@ func TestExpandPathNoPlaceholdersUnchanged(t *testing.T) {
 func TestExpandPathSubstitutesAndSlugs(t *testing.T) {
 	decls := []Var{{Name: "case"}, {Name: Today}}
 	values := map[string]string{
-		"case":  "In re: Estate of O'Brien, No. 24CV-1138",
+		"case":  "In re: Estate of O'Doe, No. 00CV-0000",
 		"today": "2026-07-21",
 	}
 	got, err := ExpandPath("~/Desktop/{{today}}-{{case}}.pdf", values, decls)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf"
+	want := "~/Desktop/2026-07-21-In-re-Estate-of-ODoe-No-00CV-0000.pdf"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

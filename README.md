@@ -346,8 +346,8 @@ Known limitations:
 
 ```bash
 mdtypst compile engagement-letter.md "~/Desktop/{{today-iso}}-{{case}}.pdf"
-#   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
-#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
+#   prompts: Re: (case caption) > In re: Estate of O'Doe, No. 00CV-0000
+#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-ODoe-No-00CV-0000.pdf
 ```
 
 Use `{{today-iso}}` rather than `{{today}}` for a date prefix like this one —
@@ -371,8 +371,8 @@ body/frontmatter rules above, because this one has to be filesystem-safe:
 - Case is preserved (not a lowercasing slugify). Non-ASCII letters (`é`,
   `日本`, …) are removed rather than transliterated.
 
-Worked example: `In re: Estate of O'Brien, No. 24CV-1138` becomes
-`In-re-Estate-of-OBrien-No-24CV-1138`.
+Worked example: `In re: Estate of O'Doe, No. 00CV-0000` becomes
+`In-re-Estate-of-ODoe-No-00CV-0000`.
 
 Two things fail loudly here that don't in the document body:
 

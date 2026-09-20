@@ -241,8 +241,8 @@ itself (`preview` has no output path, so this does not apply there):
 
 ```bash
 mdtypst compile engagement-letter.md "~/Desktop/{{today-iso}}-{{case}}.pdf"
-#   prompts: Re: (case caption) > In re: Estate of O'Brien, No. 24CV-1138
-#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-OBrien-No-24CV-1138.pdf
+#   prompts: Re: (case caption) > In re: Estate of O'Doe, No. 00CV-0000
+#   writes:  ~/Desktop/2026-07-21-In-re-Estate-of-ODoe-No-00CV-0000.pdf
 ```
 
 `{{today-iso}}` is recommended over `{{today}}` for this specific purpose — an
@@ -280,8 +280,8 @@ transform than the body/frontmatter substitution rules above:
 - **Case is preserved** — this is not a lowercasing slugify.
 - Non-ASCII letters (`é`, `日本`, …) are removed rather than transliterated.
 
-Worked example: `In re: Estate of O'Brien, No. 24CV-1138` becomes
-`In-re-Estate-of-OBrien-No-24CV-1138`.
+Worked example: `In re: Estate of O'Doe, No. 00CV-0000` becomes
+`In-re-Estate-of-ODoe-No-00CV-0000`.
 
 Two error cases are deliberately stricter here than in-document substitution:
 
