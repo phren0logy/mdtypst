@@ -39,17 +39,6 @@ func newCompileCmd() *cobra.Command {
 		Use:   "compile <doc.md> [out.pdf]",
 		Short: "Generate the driver and optionally compile to PDF",
 		Args:  cobra.RangeArgs(1, 2),
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) < 2 { // driver-only (no out.pdf) → don't pay for a font check
-				return nil
-			}
-			if typstcli.Available() {
-				if w := fonts.Warn(loadInstalled()); w != "" {
-					fmt.Fprintln(cmd.ErrOrStderr(), w)
-				}
-			}
-			return nil
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			md := args[0]
 			if _, err := os.Stat(md); err != nil {
@@ -119,6 +108,16 @@ func newCompileCmd() *cobra.Command {
 			}
 			defer pending.cleanup()
 
+			// The preflight runs here rather than in a PersistentPreRunE
+			// because it needs the RESOLVED template: the chains it checks are
+			// read out of whichever template this compile will use, and that is
+			// not known until resolveTemplate has run. It warns and never
+			// refuses — see runFontPreflight.
+			var pre fontPreflight
+			if typstcli.Available() {
+				pre = runFontPreflight(cmd, ref, md, loadInstalled())
+			}
+
 			res, compileErr := typstcli.Compile(cmd.ErrOrStderr(), ref.Root, drv, pending.path, filepath.Base(md), values)
 			// Reported before the error check, and unconditionally: a font the
 			// document asked for and did not get is true whether or not the
@@ -126,7 +125,7 @@ func newCompileCmd() *cobra.Command {
 			// document someone signs is exactly the failure this reporting
 			// exists for. typst gives it to us only as stderr warnings with
 			// exit 0, so nothing downstream sees it unless we say it here.
-			noteCtx := fonts.NoteContext{Produced: compileErr == nil, Bundled: ref.IsBundled()}
+			noteCtx := fonts.NoteContext{Produced: compileErr == nil, Template: noteTemplate(ref)}
 			if n := fonts.SubstitutionNote(res.UnresolvedFonts, noteCtx); n != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), n)
 			}
@@ -134,7 +133,7 @@ func newCompileCmd() *cobra.Command {
 				// typst already printed its diagnostics; keep our message terse.
 				return fmt.Errorf("typst could not compile %s", filepath.Base(md))
 			}
-			if err := checkFontGates(cmd, res, ref, loadInstalled, strictFonts, requireFonts, allowUnmeasuredTypst); err != nil {
+			if err := checkFontGates(cmd, res, pre, strictFonts, requireFonts, allowUnmeasuredTypst); err != nil {
 				return err
 			}
 			return pending.promote()
@@ -145,12 +144,12 @@ func newCompileCmd() *cobra.Command {
 	c.Flags().StringArrayVar(&varFlags, "var", nil, "set a template variable (repeatable): --var name=value (appears in shell history)")
 	c.Flags().BoolVar(&noInput, "no-input", false, "skip the interactive form; use declared defaults")
 	c.Flags().BoolVar(&strictFonts, "strict-fonts", false, "exit non-zero if a typographic role resolved to no installed font, or if a font diagnostic could not be read")
-	c.Flags().StringArrayVar(&requireFonts, "require-font", nil, `exit non-zero if this exact family was unavailable (repeatable): --require-font "Equity OT A"`)
+	c.Flags().StringArrayVar(&requireFonts, "require-font", nil, `exit non-zero if this exact family was unavailable (repeatable): --require-font "Source Sans 3"`)
 	c.Flags().BoolVar(&allowUnmeasuredTypst, "allow-unmeasured-typst", false, "let a font gate run on a typst release whose diagnostic wording mdtypst has not measured")
 	_ = c.RegisterFlagCompletionFunc("require-font", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		var names []string
-		for _, r := range fonts.Roles {
-			names = append(names, r.Fonts...)
+		for _, c := range fonts.BundledChains() {
+			names = append(names, c.Families...)
 		}
 		return names, cobra.ShellCompDirectiveNoFileComp
 	})

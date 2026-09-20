@@ -196,9 +196,6 @@ letterhead:
   name: "Acme Corp"
   contact: "hello@acme.example"
   address: "123 Main St\nSpringfield, USA"
-  services:
-    - "Consulting"
-    - "Research"
   logo: logo.png
 bibliography: references.bib
 signature:
@@ -223,15 +220,14 @@ Your Markdown content here…
 | `show-cover` | bool | Show cover page (+ running header). Off → plain article. |
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
-| `confidentiality` | string / false | Footer notice text; `false` disables it |
-| `letterhead` | map | `{ name, contact, address, services: [...], logo }` → cover letterhead column |
+| `confidentiality` | string / false | Footer notice text. Omitted or `false` → no footer |
+| `letterhead` | map | `{ name, contact, address, logo }` → cover letterhead column |
 | `bibliography` | path | `.bib` file → footnote citations (chicago-notes style) |
-| `signature` | map | `{ name, credentials: [...] }` → signature block at end |
+| `signature` | map | `{ name, credentials: [...], closing, signature-space }` → signature block at end. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appended as an appendix |
-| `subject` | string | Person the document is about. Shown on the cover and in the running header, in place of the author. Omit → the author is used |
 | `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
-| `appendix-title` | string | Heading for the appendix. Default `Appendix: Sources of Information` |
+| `appendix-title` | string | Heading for the appendix. Default `Appendix` |
 | `vars` | list | Fillable template variables (see [Template variables](#template-variables) below) |
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
@@ -434,33 +430,62 @@ See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for full details.
 
 ## Fonts
 
-The bundled template is designed for Matthew Butterick's fonts:
+Every chain in the bundled template leads with a face that is present wherever
+`typst` is, so the default renders the same document on a stock machine as on a
+fully-equipped one:
 
-| Role | Primary | Fallback |
-|------|---------|---------|
-| Body | Equity OT A | Georgia / Times New Roman |
-| Headings | Concourse OT 3 | Source Sans 3 / Arial |
-| Cover title | Concourse 6 Caps | Source Sans 3 / Arial |
-| Monospace | Triplicate OT B | Courier New |
+| Role | Preferred | Fallbacks |
+|------|-----------|-----------|
+| `body-font` | Libertinus Serif | Georgia / Times New Roman |
+| `heading-font` | Source Sans 3 | Arial / Helvetica |
+| `title-font` | Source Sans 3 | Arial / Helvetica |
+| `mono-font` | DejaVu Sans Mono | Courier New |
 
-Documents compile correctly with fallbacks. Run `mdtypst check` to see which fonts are missing.
+Libertinus Serif and DejaVu Sans Mono are two of the four families typst embeds
+(MEASURED, `typst fonts --ignore-system-fonts`, typst 0.15.1: Libertinus Serif,
+New Computer Modern, NCM Math and DejaVu Sans Mono), so the serif and monospace
+roles are satisfied on every machine. There is no embedded proportional sans at
+all, which is why the two sans roles lead with Source Sans 3 — and why mdtypst
+bundles it.
 
-Source Sans 3 sits ahead of Arial in both sans chains because typst embeds no
-proportional sans of its own, and because it is the only entry in either sans
-chain with real small caps. Typst does not synthesize small caps: a face without
-`smcp` renders `smallcaps()` as ordinary tracked-out lowercase, silently, and
-neither Arial nor `Concourse 6 Caps` has the feature. It is not installed by any
-operating system — a host that wants this tier supplies the family itself, for
-instance on typst's `--font-path` or `TYPST_FONT_PATHS`.
+`mdtypst check` reports which family each role actually resolved to, and where
+in the chain it sits. It reads the chain out of whichever template it is given,
+so `mdtypst check -t ./house.typ` reports on that template rather than on this
+one.
 
-### Emphasis inside a heading loses its small caps on the Source Sans 3 tier
+### Source Sans 3 is bundled
+
+The two faces the template asks for — Regular and Semibold — ship in
+`fonts/source-sans-3/`, under the SIL Open Font License 1.1, with the licence
+text beside them and the provenance recorded in [NOTICE](NOTICE). They are the
+files from the `3.052R` release of
+[adobe-fonts/source-sans](https://github.com/adobe-fonts/source-sans), verified
+by digest.
+
+typst does not discover fonts from a repository on its own, so to use the
+bundled copies rather than an installed one, point typst at the directory:
+
+```bash
+export TYPST_FONT_PATHS=/path/to/mdtypst/fonts/source-sans-3
+```
+
+Or install them however the machine installs fonts. Neither is required —
+without them the sans roles fall through to Arial or Helvetica, and the document
+still compiles.
+
+Source Sans 3 rather than the system sans for a second reason: typst does not
+synthesize small caps, so a face without `smcp` renders `smallcaps()` as
+ordinary tracked-out lowercase, silently. The template sets six things in small
+caps, including the cover title. MEASURED (typst 0.15.1, `measure()` with and
+without `features: ("smcp",)`): Source Sans 3 Semibold changes set width, so it
+carries real small caps.
+
+### Emphasis inside a heading loses its small caps on Source Sans 3
 
 Source Sans 3's Italic and Semibold Italic carry no `smcp` at all; the tag is
-absent from GSUB. So when the sans chain has fallen through to Source Sans 3, a
-markdown heading containing `*emphasis*` renders that one word as ordinary
-italic lowercase in the middle of a line of small caps. Nothing else in the
-bundled template uses sans italic, and no other tier is affected. Avoid emphasis
-inside headings if the document may be produced on a machine without Concourse.
+absent from GSUB. So a markdown heading containing `*emphasis*` renders that one
+word as ordinary italic lowercase in the middle of a line of small caps. Nothing
+else in the template uses sans italic. Avoid emphasis inside headings.
 
 ### Font substitution is reported, never silent
 
@@ -489,11 +514,18 @@ Two questions *can* be answered exactly, and each has a flag.
 mdtypst compile report.md report.pdf --strict-fonts
 ```
 
-Exits non-zero if any role (Body, Headings, Cover title, Monospace) has no
-installed font, which is the question a pipeline compiling a document someone
-signs actually asks. It is answered from `typst fonts`, not from the warning
-text, so the normal line above never trips it: on a machine with the MBType
-faces installed, `--strict-fonts` passes.
+Exits non-zero if any role has no installed font, which is the question a
+pipeline compiling a document someone signs actually asks. It is answered from
+`typst fonts`, not from the warning text, so the normal line above never trips
+it: on a machine carrying each chain's preferred face, `--strict-fonts` passes.
+
+**The roles come from the template the compile resolved to**, read out of its
+own `#let <role>-font = (…)` bindings — so `-t ./house.typ` is checked against
+`house.typ`'s chains. It used to be checked against a hardcoded table of the
+bundled template's families, which for a house template meant a verdict about a
+template the user was not using, and one that could only ever come back clean:
+a family the template never names is a family typst never looks for and so
+never reports missing.
 
 It also refuses if a font-related diagnostic could not be parsed. The family
 list is built by matching typst's wording; if a release rephrases it the list
@@ -501,15 +533,18 @@ silently empties, and a gate that read that as "nothing wrong" would fail open
 into the exact defect this reporting exists to prevent. Unreadable lines are
 quoted in the error so the parser can be fixed.
 
-The role table describes the *bundled* template's chains, so with `-t` it does
-not apply. `--strict-fonts` says so and checks only the readability rule — this
-is a question mdtypst does not answer today, not one that cannot be answered
-([#8](https://github.com/phren0logy/mdtypst/issues/8) sketches how).
+One case is left where no role can be checked: a template whose chains mdtypst
+cannot read — a Typst package it cannot reach on disk, or a template that sets
+its fonts some way the `#let <role>-font` parser does not model. There
+`--strict-fonts` says it checked no role and falls back to the readability rule.
+It says "not checked" rather than passing quietly, because an empty table and
+exit 0 read as "every font is present", which is the one thing such a run cannot
+say.
 
 #### `--require-font NAME` — was this exact family available?
 
 ```bash
-mdtypst compile report.md report.pdf --require-font "Equity OT A" --require-font "Concourse OT 3"
+mdtypst compile report.md report.pdf --require-font "Source Sans 3" --require-font "Libertinus Serif"
 ```
 
 Repeatable. Exits non-zero if typst could not find that family. It needs no
@@ -519,8 +554,8 @@ rather than reading an empty family list as "the family was there".
 
 #### `--allow-unmeasured-typst`
 
-`--require-font`, and `--strict-fonts` under `-t`, read only what mdtypst could
-parse out of typst's diagnostics. There is no second source underneath them, so
+`--require-font`, and `--strict-fonts` against a template whose chains could not
+be read, read only what mdtypst could parse out of typst's diagnostics. There is no second source underneath them, so
 if a typst release rephrases one noun those gates go *silent* rather than
 degrading — measured: `unknown font family:` → `unknown face:` and both lists
 come back empty. No vocabulary list wins that race.
@@ -530,9 +565,11 @@ mdtypst has not measured. Pin typst to the measured series, or pass
 `--allow-unmeasured-typst` to accept the risk explicitly — which, unlike a
 constant quietly bumped in this repo, shows up in a CI log.
 
-`--strict-fonts` on the bundled template only *notes* an unmeasured version,
-because there it has the installed-font check underneath it: a rewording
-degrades that gate to a sound check rather than to silence.
+`--strict-fonts` against a template whose chains *were* read only *notes* an
+unmeasured version, because there it has the installed-font check underneath it:
+a rewording degrades that gate to a sound check rather than to silence. That
+floor used to exist only for the bundled template; it now exists for any
+template mdtypst can read.
 
 A rejected document is never left at the output path: typst compiles to a
 scratch file beside the destination and it is moved into place only once the
@@ -556,11 +593,15 @@ See `config.toml.example` for all options.
 
 MIT — see [LICENSE](LICENSE).
 
-The bundled Typst template (`templates/`) is MIT under the same terms; no font
-files are distributed with mdtypst. The MBType faces named by the default
-template (Equity, Concourse, Triplicate) are Matthew Butterick's commercial
-fonts and must be licensed and installed separately — mdtypst only asks Typst
-for them by name.
+The bundled Typst template (`templates/`) is MIT under the same terms.
+
+**The bundled fonts are not.** `fonts/source-sans-3/` carries Source Sans 3
+Regular and Semibold under the SIL Open Font License 1.1, which is not MIT: it
+forbids selling the fonts on their own, requires any derivative font to be
+released under the OFL too, and reserves the name "Source". Those conditions
+attach to the font files, not to the program. The full text is at
+`fonts/source-sans-3/LICENSE.md` and the attribution and provenance are in
+[NOTICE](NOTICE).
 
 Every module in the dependency tree is MIT, BSD-2/3-Clause, or Apache-2.0
 (`github.com/spf13/cobra`, `gopkg.in/yaml.v3`, and — on Windows builds —

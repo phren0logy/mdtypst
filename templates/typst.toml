@@ -1,7 +1,7 @@
 [package]
 name = "mdtypst"
-version = "0.2.0"
+version = "0.3.0"
 entrypoint = "mdtypst.typ"
-authors = ["Andrew Nanton"]
+authors = ["SiftSage LLC"]
 license = "MIT"
-description = "Butterick-styled report template for mdtypst"
+description = "General-purpose document template for mdtypst"

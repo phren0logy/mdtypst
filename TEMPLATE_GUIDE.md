@@ -78,16 +78,22 @@ A custom package template must export `template` from its entrypoint (helpers `s
 whole heading) where it previously took `subtitle:` (a suffix after a hardcoded
 `Appendix — `). A template calling it with `subtitle:` now silently gets the
 default heading, because the argument lands in no parameter. The default is
-`Appendix: Sources of Information`; set `appendix-title` in frontmatter to change
-it. The heading also carries a slugified label, so a Markdown cross-reference such
+`Appendix`; set `appendix-title` in frontmatter to change it. The heading also carries a slugified label, so a Markdown cross-reference such
 as `[Appendix A: …](#appendix-a-…)` resolves to it.
 
 This rename originally shipped under an unchanged `0.1.0`, which is how it went
 unnoticed: the installer keyed on the version directory's existence, so an
 upgraded binary kept the old template and emitted `unexpected argument: title`
 against the generated driver — an error naming neither the template nor the
-version. The version is now `0.2.0` and the installer compares content, so the
-same mistake would repair itself on the next run.
+version. The installer now compares content, so the same mistake would repair
+itself on the next run.
+
+**Package version 0.3.0 is the generic template.** The four font chains no
+longer lead with a commercial family; `subject` and `letterhead.services` are
+gone from the cover; `default-confidentiality` is no longer exported and the
+footer is silent unless a document asks for one; `signature-block`'s closing
+defaults to `Sincerely,` and `appendix`'s title to `Appendix`. A document or a
+custom template can observe every one of those.
 
 ## The bundled package on disk
 
@@ -112,7 +118,6 @@ A custom template must be a `.typ` file that exports a function named `template`
 #let template(
   title: none,
   author: none,
-  subject: none,
   date: none,
   show-author: true,
   show-cover: false,
@@ -144,6 +149,20 @@ A custom template must be a `.typ` file that exports a function named `template`
 }
 ```
 
+**The template ABI — a stable contract.** A template you supply need export
+only `template`. The generated driver imports `signature-block` and `appendix`
+separately, from the bundled `@local/mdtypst` package, so a document compiled
+against your template can still declare `signature:` and `appendix:` in its
+frontmatter and get those sections. You do not have to provide them, and you do
+not have to import them.
+
+The same three template spellings are fed from `-t`, from the `template:`
+frontmatter key, and from `~/.config/mdtypst/config.toml`, and all three resolve
+identically: a local `.typ` path, an `@`-prefixed package spec, or the bundled
+default. `TestAUserTemplateNeedOnlyExportTemplate` and
+`TestTemplateSpecResolvesFromFrontmatterAsWellAsTheFlag` in `cmd/` pin both
+halves; treat them as the contract's tests, not as incidental coverage.
+
 **Rules:**
 - All named parameters must have defaults (so documents that omit them still compile).
 - Include `..rest` to silently absorb unknown frontmatter keys.
@@ -155,9 +174,9 @@ A custom template must be a `.typ` file that exports a function named `template`
 The bundled `@local/mdtypst` template supports:
 
 - Cover page with optional letterhead column (`letterhead:` frontmatter)
-- Running header naming the subject, or the author when no `subject:` is set, with page numbers (after the cover)
+- Running header naming the first author, with page numbers (after the cover)
 - Table of contents (`show-toc: true`)
-- Confidentiality footer (`confidentiality:` frontmatter)
+- Confidentiality footer (`confidentiality:` frontmatter; absent by default)
 - Signature block (`signature:` frontmatter)
 - Appendix section (`appendix:`, titled by `appendix-title:`)
 - Bibliography with chicago-notes footnotes (`bibliography:` frontmatter)
@@ -198,15 +217,14 @@ All frontmatter keys use **kebab-case**:
 | `show-cover` | bool | Show cover page |
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
-| `confidentiality` | string / false | Footer notice; `false` disables it |
-| `letterhead` | map | Cover letterhead: `{ name, contact, address, services, logo }` |
+| `confidentiality` | string / false | Footer notice. Omitted or `false` → no footer |
+| `letterhead` | map | Cover letterhead: `{ name, contact, address, logo }` |
 | `bibliography` | path | `.bib` file → chicago-notes footnote citations |
-| `signature` | map | `{ name, credentials: [...] }` → signature block |
+| `signature` | map | `{ name, credentials: [...], closing, signature-space }` → signature block. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appendix section |
-| `subject` | string | Person the document is about. Cover and running header, in place of the author |
 | `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
-| `appendix-title` | string | Heading for the appendix. Default `Appendix: Sources of Information` |
+| `appendix-title` | string | Heading for the appendix. Default `Appendix` |
 
 Path values are relative to the `.md` file.
 
@@ -219,9 +237,6 @@ letterhead:
   address: |
     123 Main St
     Springfield, USA
-  services:
-    - "Consulting"
-    - "Research"
   logo: logo.png
 ```
 
@@ -247,13 +262,42 @@ For the relevant history, see the [Substance Use](#substance-use-and-treatment-h
 ```
 
 The heading `# Substance Use and Treatment History` produces the slug
-`substance-use-and-treatment-history`. The reference renders in **Concourse small caps + the
-accent color, with the target's page number auto-appended** — e.g. "see SUBSTANCE USE (p. 7)".
+`substance-use-and-treatment-history`. The reference renders in **the heading face's small caps +
+the accent color, with the target's page number auto-appended** — e.g. "see SUBSTANCE USE (p. 7)".
 The page number updates automatically if the document reflows. An anchor with no matching heading
 is a hard compile error (so broken cross-references are caught).
 
 External links (`[text](https://…)`) keep the accent color but no small caps or page number. The
 table of contents and footnotes are unaffected.
+
+## Fonts in your own template
+
+`mdtypst check` and `--strict-fonts` read the per-role font chains out of the
+template that will actually be used, not out of a table inside mdtypst. Declare
+them the ordinary Typst way and they are picked up:
+
+```typst
+#let body-font = ("Palatino", "Georgia")
+#let heading-font = ("Futura", "Arial")
+```
+
+The rules:
+
+- The binding name is `<role>-font`. The role is whatever you call it, so a
+  template may declare three roles or six; `mdtypst check` reports each one it
+  finds. A role the bundled template has and yours does not is simply not
+  reported.
+- Leading indentation, a trailing `// comment`, a bare string in place of a
+  one-element tuple, and a tuple broken across lines are all read.
+- If your `template.typ` declares no chain but a `lib.typ` sits beside it, that
+  file is read instead — which is what a copy of the bundled package looks like.
+- A template that sets its fonts some other way is **not a fault**. mdtypst says
+  the typefaces were not checked and carries on. It never refuses a document
+  because it could not read the template, and it never reports "nothing missing"
+  when what it means is "nothing checked".
+- A `@namespace/package` template's chain is not on disk where mdtypst can read
+  it, so it is reported as not checked. `--require-font "Family"` is the gate
+  that still works there, because it needs no knowledge of the template at all.
 
 ## Distributing templates as packages
 
@@ -344,9 +388,14 @@ mdtypst watch report.md report.pdf
 
 ### Fonts falling back
 
-- Run `mdtypst check` to see which fonts are missing.
-- Install Equity OT A, Concourse OT 3, and Triplicate OT B for optimal rendering.
-- Fallbacks (Georgia / Arial / Courier New) are used automatically.
+- Run `mdtypst check` to see which fonts are missing, or `mdtypst check -t <your-template>` to
+  ask the same question about your own template — the chains are read out of whichever template
+  you name, so a house template is checked against its own.
+- The bundled template's serif and monospace roles lead with faces typst embeds, so they resolve
+  everywhere. Its two sans roles lead with Source Sans 3, which ships in `fonts/source-sans-3/`
+  (OFL 1.1); point `TYPST_FONT_PATHS` at that directory or install it.
+- Fallbacks (Georgia / Arial / Helvetica / Courier New) are used automatically, and **a missing
+  font never fails a compile.**
 
 ### cmarker not available
 

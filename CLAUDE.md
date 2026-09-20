@@ -39,6 +39,7 @@ Requires `tinymist` in PATH. Re-renders on every save of the `.md`.
 ```bash
 mdtypst init report.md    # Scaffold a starter document + its driver (interactive on TTY)
 mdtypst check             # Report bundled-template-package state + font preflight
+mdtypst check -t ./x.typ  # ...for that template's own chains instead
 ```
 
 ### Testing
@@ -59,7 +60,7 @@ cmd/
   watch.go                    # watch subcommand
   preview.go                  # preview subcommand (tinymist live browser preview)
   init.go                     # init subcommand (Huh interactive form on TTY)
-  check.go                    # check subcommand (template-package state + font preflight table)
+  check.go                    # check subcommand (template-package state + per-role font table for -t's template)
   fontgate.go                 # --strict-fonts / --require-font gates; pendingOutput (scratch-then-rename)
   resolve.go                  # resolveTemplate() — priority: flag > frontmatter > config > default
 internal/
@@ -334,6 +335,8 @@ Two limits, both deliberate: the installed package is a managed mirror, so **han
 
 - **`template.typ`** — The parameterized show function. Must export `#let template(<named-params>, ..rest, body)`.
 - **`lib.typ`** — Shared constants, font stacks, colors, helper functions (`signature-block`, `appendix`).
+  The four `#let <role>-font = (…)` bindings here are what `internal/fonts` parses; they are the
+  single declaration of the chains, and nothing in Go carries a second copy of them.
 - **`mdtypst.typ`** — Package entrypoint; re-exports `template`, `signature-block`, `appendix`.
 - **`typst.toml`** — Package manifest; version must match `templateref.Version`.
 
@@ -361,15 +364,14 @@ YAML frontmatter, **kebab-case** keys:
 | `show-cover` | bool | Show cover page (+ running header). Off → plain article. |
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
-| `confidentiality` | string / false | Footer notice text; `false` disables it |
-| `letterhead` | map | `{ name, contact, address, services: [...], logo }` → cover-page letterhead column |
+| `confidentiality` | string / false | Footer notice text. Omitted or `false` → no footer |
+| `letterhead` | map | `{ name, contact, address, logo }` → cover-page letterhead column |
 | `bibliography` | path | `.bib` file → `#bibliography(style: "chicago-notes")` |
-| `signature` | map | `{ name, credentials: [...] }` → appended signature block |
+| `signature` | map | `{ name, credentials: [...], closing, signature-space }` → appended signature block. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appended as an appendix |
-| `subject` | string | Person the document is about. Shown on the cover and in the running header, in place of the author. Omit → the author is used |
 | `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
-| `appendix-title` | string | Heading for the appendix. Default `Appendix: Sources of Information` |
+| `appendix-title` | string | Heading for the appendix. Default `Appendix` |
 | `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value), `required` (bool, default `false` — must resolve to a non-empty value). Consumed by the CLI, never passed to the template. |
 
 Unknown keys are absorbed by the template's `..rest` sink and ignored.
@@ -486,15 +488,19 @@ The bundled package's version is independent of the binary's release tag. Bump i
 13. **The role gate is the union of `fonts.Missing` and `fonts.UnsatisfiedRoles`, and both halves
     must be exact.** Missing reads `typst fonts` (wording-independent); UnsatisfiedRoles reads the
     parsed diagnostics (exact about what the compile did). `resolve` compares WHOLE family names —
-    it used to substring-match, so "Equity A Caps" satisfied the role font "Equity A" while the
+    it used to substring-match, so "Equity A Caps" satisfied the chain entry "Equity A" while the
     PDF body rendered in typst's embedded face, and one noun rewording collapsed the union onto
     that hole (MEASURED)
-14. **`Roles` must stay an ordered subsequence of the template's chains** — `TestRolesMatchTemplateChains`
-    parses the embedded `lib.typ`. A Roles entry the template never names is never looked for by
-    typst, so UnsatisfiedRoles reports that role permanently satisfied with no symptom
+14. **The roles come from the RESOLVED template, never from a table in `internal/fonts`.**
+    `fonts.TemplateChains(ref, mdDir)` reads `#let <role>-font = (…)` out of the bundled package's
+    embedded bytes, or out of a local `.typ` (following a sibling `lib.typ`), and warns rather than
+    refusing for anything it cannot read. The predecessor was a hardcoded four-family table, which
+    made `check` and `--strict-fonts` report on a template the user was not using — and could only
+    come back clean, since a family the template never names is never looked for
 15. **A gate with no wording-independent floor refuses an unmeasured typst series.** That is
-    `--require-font`, and `--strict-fonts` under `-t`. Escape hatch: `--allow-unmeasured-typst`.
-    `--strict-fonts` on the bundled template only notes it, because Missing is underneath
+    `--require-font`, and `--strict-fonts` against a template whose chains could not be read.
+    Escape hatch: `--allow-unmeasured-typst`. Where the chains WERE read it only notes it,
+    because Missing is underneath
 12. A rejected PDF is never left at the caller's path: `compile` writes to a scratch file beside
     the destination (`cmd/fontgate.go`, `pendingOutput`) and renames only after the gates pass
 
@@ -532,12 +538,15 @@ The bundled package's version is independent of the binary's release tag. Bump i
 - For custom packages, ensure the version directory exists
 
 **Font warnings:**
-- `compile` prints `font substitution: typst could not find ...` whenever typst failed to resolve a
+- `compile` prints `fonts: typst did not find ...` whenever typst failed to resolve a
   requested family. It is expected and harmless when it names only the Windows/macOS fallbacks;
-  it is serious when it names a primary (Equity / Concourse / Triplicate) face
-- Run `mdtypst check` to see which *roles* are affected
-- Install Equity OT A, Concourse OT 3, Triplicate OT B (Matthew Butterick's fonts) for full fidelity
-- Documents compile fine with fallbacks (Georgia / Arial / Courier New)
+  it is serious when it names a chain's PREFERRED face
+- Run `mdtypst check` to see which *roles* are affected, and `mdtypst check -t <template>` for a
+  template other than the bundled one
+- The one family the bundled template needs that no OS installs is Source Sans 3, and it ships in
+  `fonts/source-sans-3/` (OFL 1.1). Point `TYPST_FONT_PATHS` at that directory, or install it
+- Documents compile fine with fallbacks — and a missing font NEVER fails a compile
+  (`TestAMissingFontWarnsAndNeverFailsACompile`); the refusal is opt-in, via the two gates below
 - `--strict-fonts` fails when a ROLE resolved to nothing, or when a font diagnostic could not be
   read; `--require-font NAME` fails when that exact family was unavailable. Neither fires merely
   because a fallback entry was missing, which is the normal case on every machine

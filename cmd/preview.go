@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/phren0logy/mdtypst/internal/driver"
-	"github.com/phren0logy/mdtypst/internal/fonts"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 	"github.com/spf13/cobra"
 )
@@ -26,14 +25,6 @@ Flags after -- are passed to tinymist, e.g.:
 
   mdtypst preview doc.md -- --open`,
 		Args: cobra.MinimumNArgs(1),
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if typstcli.Available() {
-				if w := fonts.Warn(mustFonts()); w != "" {
-					fmt.Fprintln(cmd.ErrOrStderr(), w)
-				}
-			}
-			return nil
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			pos, passthrough := splitAtDash(args, cmd.ArgsLenAtDash())
 			if len(pos) > 1 {
@@ -49,6 +40,12 @@ Flags after -- are passed to tinymist, e.g.:
 			ref, err := resolveTemplate(tmpl, md)
 			if err != nil {
 				return err
+			}
+			// After the template is resolved, because the chains checked are
+			// read out of the template this run will actually use. Warns and
+			// never refuses — see runFontPreflight.
+			if typstcli.Available() {
+				runFontPreflight(cmd, ref, md, mustFonts())
 			}
 			drv, err := driver.Write(md, ref.Import)
 			if err != nil {

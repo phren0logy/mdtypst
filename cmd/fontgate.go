@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/phren0logy/mdtypst/internal/fonts"
-	"github.com/phren0logy/mdtypst/internal/templateref"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 	"github.com/spf13/cobra"
 )
@@ -32,9 +31,12 @@ import (
 //
 //   - --strict-fonts: did any typographic ROLE resolve to nothing? That is
 //     fonts.Missing, computed from `typst fonts` rather than from the warning
-//     text, and it is precisely the question a signed-report pipeline asks. It
-//     is meaningful only for the bundled template, because the role table
-//     describes that template's chains and no other.
+//     text, and it is precisely the question a signed-report pipeline asks. The
+//     roles come from the RESOLVED template, so the question is asked of the
+//     template the document actually uses — it used to be asked of a hardcoded
+//     table describing the bundled one, which for `-t ./house.typ` meant a
+//     verdict about a template the user was not using and one that could only
+//     ever come back clean.
 //   - --require-font NAME: was this exact family unavailable? That needs no
 //     knowledge of the template, so it is the gate that works for a custom one.
 //
@@ -46,8 +48,7 @@ import (
 func checkFontGates(
 	cmd *cobra.Command,
 	res typstcli.CompileResult,
-	ref templateref.Ref,
-	loadInstalled func() []string,
+	pre fontPreflight,
 	strictFonts bool,
 	requireFonts []string,
 	allowUnmeasured bool,
@@ -58,7 +59,7 @@ func checkFontGates(
 
 	var problems []error
 
-	problems = append(problems, versionProblems(cmd, ref, strictFonts, requireFonts, allowUnmeasured)...)
+	problems = append(problems, versionProblems(cmd, pre, strictFonts, requireFonts, allowUnmeasured)...)
 
 	// Fail closed on anything font-related we could not read — for EVERY gate,
 	// not just --strict-fonts. Both gates read the same parsed family list, and
@@ -81,7 +82,7 @@ func checkFontGates(
 	}
 
 	if strictFonts {
-		problems = append(problems, strictFontProblems(cmd, res, ref, loadInstalled)...)
+		problems = append(problems, strictFontProblems(cmd, res, pre)...)
 	}
 
 	return errors.Join(problems...)
@@ -90,26 +91,20 @@ func checkFontGates(
 func strictFontProblems(
 	cmd *cobra.Command,
 	res typstcli.CompileResult,
-	ref templateref.Ref,
-	loadInstalled func() []string,
+	pre fontPreflight,
 ) []error {
 	var problems []error
 
-	if !ref.IsBundled() {
-		// The role table describes the bundled template's chains. Against a
-		// custom template it is not merely approximate, it is unrelated: it
-		// would report every role satisfied for a document rendering entirely
-		// in a face nobody has.
-		//
-		// This is a question mdtypst does not answer today, NOT one that cannot
-		// be answered. The produced PDF names the faces actually used, and
-		// `TYPST_IGNORE_SYSTEM_FONTS=true typst fonts` yields typst's embedded
-		// set at runtime with no list to maintain; a face in the PDF that is in
-		// the embedded set and was not named by the template proves a chain
-		// resolved to nothing, for any template. See the follow-up issue linked
-		// from the README's Fonts section.
+	if !pre.checked() {
+		// No chain could be read, so there is no role question to answer. The
+		// gate says so rather than passing: "nothing was missing" and "nothing
+		// was checked" are different sentences, and only one of them is true
+		// here. It is not an error either — a Typst package template, or one
+		// that sets its fonts some way this parser does not recognise, is a
+		// legitimate thing to compile, and --require-font is the gate that
+		// still works there.
 		fmt.Fprintln(cmd.ErrOrStderr(),
-			"note: --strict-fonts does not check typographic roles against a custom template (-t) today; it checked only that every font diagnostic was readable. Use --require-font to name the families this template needs.")
+			"note: --strict-fonts could not read this template's font chains, so it checked no typographic role; it checked only that every font diagnostic was readable. Use --require-font to name the families this template needs.")
 		return problems
 	}
 
@@ -117,18 +112,16 @@ func strictFontProblems(
 	//
 	// fonts.Missing reads `typst fonts` and so is independent of the diagnostic
 	// wording — a floor that survives a typst rewording. fonts.UnsatisfiedRoles
-	// reads the parsed family list and is exact where Missing is generous: its
-	// substring match lets an installed "Equity A Caps" stand in for the role
-	// font "Equity A", which MEASURED produces a PDF whose body is typst's
-	// embedded LibertinusSerif while the gate exits 0. Neither alone is both
-	// exact and wording-independent, so the gate takes the union.
-	unsatisfied := unionRoles(fonts.Missing(loadInstalled()), fonts.UnsatisfiedRoles(res.UnresolvedFonts))
+	// reads the parsed family list and is exact where Missing is generous.
+	// Neither alone is both exact and wording-independent, so the gate takes
+	// the union.
+	unsatisfied := unionRoles(pre, fonts.Missing(pre.Resolved), fonts.UnsatisfiedRoles(pre.Chains, res.UnresolvedFonts))
 	if len(unsatisfied) > 0 {
 		// Deliberately not "rendered in a face the template did not choose":
-		// the chain may have fallen through to Georgia or Courier New, which
-		// the template does name. What is certain is that the preferred face
-		// for the role was unavailable; what it landed on is not knowable from
-		// typst's output.
+		// the chain may have fallen through to a generic fallback the template
+		// does name. What is certain is that the preferred face for the role
+		// was unavailable; what it landed on is not knowable from typst's
+		// output.
 		problems = append(problems, fmt.Errorf(
 			"no preferred font installed for %s — the template's chain for %s fell through to a generic fallback or to typst's embedded face (--strict-fonts)",
 			strings.Join(unsatisfied, ", "), roleWord(len(unsatisfied))))
@@ -139,8 +132,9 @@ func strictFontProblems(
 // versionProblems decides what an unmeasured typst means for the gates in play.
 //
 // Two of them have no wording-independent floor: --require-font reads only the
-// parsed family list, and --strict-fonts under a custom template can do nothing
-// but check that the diagnostics were readable. For those, a typst whose
+// parsed family list, and --strict-fonts against a template whose chains could
+// not be read can do nothing but check that the diagnostics were readable. For
+// those, a typst whose
 // diagnostic wording this repo has never measured is not a caveat — it is an
 // unverified toolchain underneath a gate whose entire job is to refuse a
 // document. MEASURED: rewording one noun, `unknown font family:` to
@@ -154,12 +148,15 @@ func strictFontProblems(
 // --allow-unmeasured-typst, which is self-documenting in a CI log in a way
 // that quietly bumping a constant in this repo is not.
 //
-// --strict-fonts on the bundled template keeps the old note instead, because
-// there it has fonts.Missing underneath it: a rewording degrades that gate to a
-// sound check rather than to silence.
+// --strict-fonts against a template whose chains WERE read keeps the old note
+// instead, because there it has fonts.Missing underneath it: a rewording
+// degrades that gate to a sound check rather than to silence. Note what moved
+// with the template-aware chains — that floor used to exist only for the
+// bundled template; it now exists for any template mdtypst can read, which is
+// most of them.
 func versionProblems(
 	cmd *cobra.Command,
-	ref templateref.Ref,
+	pre fontPreflight,
 	strictFonts bool,
 	requireFonts []string,
 	allowUnmeasured bool,
@@ -169,7 +166,7 @@ func versionProblems(
 		return nil
 	}
 
-	floorless := len(requireFonts) > 0 || (strictFonts && !ref.IsBundled())
+	floorless := len(requireFonts) > 0 || (strictFonts && !pre.checked())
 	if !floorless || allowUnmeasured {
 		fmt.Fprintf(cmd.ErrOrStderr(),
 			"note: mdtypst's font-diagnostic parsing was measured against typst %s; you are running %s\n",
@@ -179,7 +176,7 @@ func versionProblems(
 
 	which := "--require-font"
 	if len(requireFonts) == 0 {
-		which = "--strict-fonts against a custom template"
+		which = "--strict-fonts against a template whose font chains could not be read"
 	}
 	return []error{fmt.Errorf(
 		"typst %s is outside the series mdtypst measured its font diagnostics against (%s), and %s has nothing to fall back on if the wording changed — install a typst %s, or pass --allow-unmeasured-typst to accept the risk",
@@ -193,9 +190,9 @@ func roleWord(n int) string {
 	return "those roles"
 }
 
-// unionRoles merges two role-label lists, keeping fonts.Roles order and
-// dropping duplicates.
-func unionRoles(a, b []string) []string {
+// unionRoles merges two role-label lists, keeping the order the template wrote
+// its chains in and dropping duplicates.
+func unionRoles(pre fontPreflight, a, b []string) []string {
 	in := make(map[string]bool, len(a)+len(b))
 	for _, l := range a {
 		in[l] = true
@@ -204,9 +201,9 @@ func unionRoles(a, b []string) []string {
 		in[l] = true
 	}
 	var out []string
-	for _, r := range fonts.Roles {
-		if in[r.Label] {
-			out = append(out, r.Label)
+	for _, c := range pre.Chains {
+		if in[c.Label()] {
+			out = append(out, c.Label())
 		}
 	}
 	return out

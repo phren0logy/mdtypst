@@ -9,12 +9,19 @@ import (
 // Version is the bundled Typst package's version. Bumping it here requires the
 // same bump in templates/typst.toml (pkgcache.TestVersionDrift asserts it).
 //
-// 0.2.0 marks a breaking template API change that shipped under 0.1.0 by
+// 0.2.0 marked a breaking template API change that shipped under 0.1.0 by
 // mistake: appendix()'s keyword was renamed subtitle → title. Package installs
 // no longer depend on this constant moving (pkgcache compares content), but a
 // user still running an older mdtypst that does key on it recovers from the
 // bump alone.
-const Version = "0.2.0"
+//
+// 0.3.0 is the generic template: the four font chains no longer lead with a
+// commercial family, `subject` and `letterhead.services` are gone from the
+// cover, `default-confidentiality` is no longer exported and the footer is
+// silent unless a document asks for one, and signature-block/appendix carry
+// generic defaults. A document or custom template can observe every one of
+// those, which is what makes it a minor bump rather than a patch.
+const Version = "0.3.0"
 
 type Ref struct {
 	Import string // Typst import path for the driver's #import
