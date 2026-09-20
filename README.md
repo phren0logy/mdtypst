@@ -439,10 +439,28 @@ The bundled template is designed for Matthew Butterick's fonts:
 | Role | Primary | Fallback |
 |------|---------|---------|
 | Body | Equity OT A | Georgia / Times New Roman |
-| Headings | Concourse OT 3 | Arial |
+| Headings | Concourse OT 3 | Source Sans 3 / Arial |
+| Cover title | Concourse 6 Caps | Source Sans 3 / Arial |
 | Monospace | Triplicate OT B | Courier New |
 
 Documents compile correctly with fallbacks. Run `mdtypst check` to see which fonts are missing.
+
+Source Sans 3 sits ahead of Arial in both sans chains because typst embeds no
+proportional sans of its own, and because it is the only entry in either sans
+chain with real small caps. Typst does not synthesize small caps: a face without
+`smcp` renders `smallcaps()` as ordinary tracked-out lowercase, silently, and
+neither Arial nor `Concourse 6 Caps` has the feature. It is not installed by any
+operating system — a host that wants this tier supplies the family itself, for
+instance on typst's `--font-path` or `TYPST_FONT_PATHS`.
+
+### Emphasis inside a heading loses its small caps on the Source Sans 3 tier
+
+Source Sans 3's Italic and Semibold Italic carry no `smcp` at all; the tag is
+absent from GSUB. So when the sans chain has fallen through to Source Sans 3, a
+markdown heading containing `*emphasis*` renders that one word as ordinary
+italic lowercase in the middle of a line of small caps. Nothing else in the
+bundled template uses sans italic, and no other tier is affected. Avoid emphasis
+inside headings if the document may be produced on a machine without Concourse.
 
 ### Font substitution is reported, never silent
 

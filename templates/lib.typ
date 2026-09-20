@@ -14,12 +14,27 @@
 #let signature-line-thickness = 0.4pt
 
 // ---- Fonts (primary first, then fallbacks) ----
+//
+// Source Sans 3 sits ahead of Arial in both sans chains because typst embeds no
+// proportional sans at all — only DejaVu Sans Mono, Libertinus Serif and New
+// Computer Modern — so a machine without Concourse and without the Microsoft
+// core faces has nothing to fall through to but a serif. It is also the only
+// entry in either sans chain with real small caps: typst does not synthesize
+// them, so a face lacking `smcp` renders `smallcaps()` as ordinary tracked-out
+// lowercase, silently. Six of this template's roles apply small caps, including
+// the cover title, and neither Arial nor `Concourse 6 Caps` carries `smcp`.
+//
+// KNOWN LIMITATION. Source Sans 3's Italic and Semibold Italic have no `smcp`
+// at all — the tag is absent from GSUB. A markdown heading containing emphasis
+// therefore renders that one word as ordinary italic lowercase inside a line of
+// small caps, whenever the sans chain has fallen through to Source Sans 3.
+// Nothing else in this template touches sans italic.
 #let body-font = ("Equity OT A", "Equity A", "Georgia", "Times New Roman")
-#let heading-font = ("Concourse OT 3", "Concourse 3", "Arial")
+#let heading-font = ("Concourse OT 3", "Concourse 3", "Source Sans 3", "Arial")
 // Caps font first so the cover title gets REAL small caps (Concourse OT 6 has
 // no smcp). smallcaps()/smcp is still applied so the OT-weight fallbacks also
 // render as small caps.
-#let title-font = ("Concourse 6 Caps", "Concourse OT 4", "Concourse 4", "Arial")
+#let title-font = ("Concourse 6 Caps", "Concourse OT 4", "Concourse 4", "Source Sans 3", "Arial")
 #let mono-font = ("Triplicate OT B", "Triplicate B", "Courier New")
 
 // ---- Default confidentiality footer text (generic) ----
