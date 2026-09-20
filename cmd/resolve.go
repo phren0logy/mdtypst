@@ -31,3 +31,14 @@ func resolveTemplate(flagVal, mdPath string) (templateref.Ref, error) {
 	}
 	return templateref.Resolve(spec, mdDir)
 }
+
+// expandLocal makes a relative local-file spec absolute against dir, leaving an
+// empty spec and an @package spec alone. It is the half of resolveTemplate that
+// applies when there is no document — `mdtypst check -t ./house.typ`, where the
+// path is relative to the working directory rather than to a markdown file.
+func expandLocal(spec, dir string) string {
+	if spec == "" || strings.HasPrefix(spec, "@") || filepath.IsAbs(spec) {
+		return spec
+	}
+	return filepath.Join(dir, spec)
+}

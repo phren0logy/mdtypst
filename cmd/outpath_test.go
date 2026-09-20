@@ -30,12 +30,12 @@ func TestBuildOutputPathSubstitutesAndSlugsFromCollectedValues(t *testing.T) {
 	if err := os.WriteFile(md, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	values := map[string]string{"case": "In re: Estate of O'Brien, No. 24CV-1138"}
+	values := map[string]string{"case": "In re: Estate of O'Doe, No. 00CV-0000"}
 	got, err := buildOutputPath(md, filepath.Join(dir, "{{case}}.pdf"), values)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(dir, "In-re-Estate-of-OBrien-No-24CV-1138.pdf")
+	want := filepath.Join(dir, "In-re-Estate-of-ODoe-No-00CV-0000.pdf")
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -241,12 +241,12 @@ func TestCompileOutputPathPlaceholdersEndToEnd(t *testing.T) {
 	c := NewRoot()
 	c.SetArgs([]string{
 		"compile", md, filepath.Join(dir, "{{case}}.pdf"), "-t", tpl, "--no-input",
-		"--var", "case=In re: Estate of O'Brien, No. 24CV-1138",
+		"--var", "case=In re: Estate of O'Doe, No. 00CV-0000",
 	})
 	if err := c.Execute(); err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
-	wantPath := filepath.Join(dir, "In-re-Estate-of-OBrien-No-24CV-1138.pdf")
+	wantPath := filepath.Join(dir, "In-re-Estate-of-ODoe-No-00CV-0000.pdf")
 	if fi, err := os.Stat(wantPath); err != nil || fi.Size() == 0 {
 		t.Fatalf("expected PDF at slugified path %s, stat err: %v", wantPath, err)
 	}

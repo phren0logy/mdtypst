@@ -478,11 +478,11 @@ Re: {{case}}
 
 // TestSingleQuotedIgnoresDoubleQuotedApostrophes pins the false-positive fix:
 // two apostrophes inside a double-quoted value (a legal case caption like
-// "O'Brien ... D'Angelo") must not be mistaken for a single-quoted scalar
+// "O'Doe ... D'Roe") must not be mistaken for a single-quoted scalar
 // pair, even though a placeholder sits between them.
 func TestSingleQuotedIgnoresDoubleQuotedApostrophes(t *testing.T) {
 	md := writeMD(t, `---
-title: "O'Brien {{case}} and D'Angelo"
+title: "O'Doe {{case}} and D'Roe"
 vars:
   - name: case
 ---
@@ -504,7 +504,7 @@ Re: {{case}}
 // containing apostrophes sits right next to it.
 func TestSingleQuotedFlagsMixedLineWithApostrophes(t *testing.T) {
 	md := writeMD(t, `---
-letterhead: { name: 'Law Offices for {{case}}', note: "O'Brien and D'Angelo" }
+letterhead: { name: 'Law Offices for {{case}}', note: "O'Doe and D'Roe" }
 vars:
   - name: case
 ---

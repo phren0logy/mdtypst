@@ -1,129 +1,245 @@
 package fonts
 
 import (
-	"fmt"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/phren0logy/mdtypst/templates"
+	"github.com/phren0logy/mdtypst/internal/templateref"
 )
 
-// chainRe captures the tuple body of `#let <name>-font = ("A", "B", …)`.
-var chainRe = regexp.MustCompile(`(?m)^#let\s+([a-z-]+)\s*=\s*\(([^)]*)\)`)
+// The parser is the whole mechanism: everything downstream is arithmetic on
+// what it returns, and a binding it fails to read is a role that silently drops
+// out of the count rather than one that reports a problem. So it is tested
+// against the spellings an ordinary Typst file actually uses — a user writes
+// the template, and a first draft reaches for all of these.
+func TestParseChainsReadsTheSpellingsATemplateActuallyUses(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+		want   []Chain
+	}{
+		{
+			"a plain tuple",
+			`#let body-font = ("Equity OT A", "Georgia")`,
+			[]Chain{{"body", []string{"Equity OT A", "Georgia"}}},
+		},
+		{
+			"leading indentation and a trailing comment",
+			"  #let heading-font = (\"Source Sans 3\", \"Arial\") // sans roles\n",
+			[]Chain{{"heading", []string{"Source Sans 3", "Arial"}}},
+		},
+		{
+			"a bare string in place of a one-element tuple",
+			`#let mono-font = "DejaVu Sans Mono"`,
+			[]Chain{{"mono", []string{"DejaVu Sans Mono"}}},
+		},
+		{
+			"a tuple broken across lines",
+			"#let title-font = (\n  \"Source Sans 3\",\n  \"Arial\",\n)\n",
+			[]Chain{{"title", []string{"Source Sans 3", "Arial"}}},
+		},
+		{
+			"a hyphenated role name",
+			`#let cover-title-font = ("Source Sans 3")`,
+			[]Chain{{"cover-title", []string{"Source Sans 3"}}},
+		},
+		{
+			"several bindings keep the template's own order",
+			"#let body-font = (\"A\")\n#let heading-font = (\"B\")\n",
+			[]Chain{{"body", []string{"A"}}, {"heading", []string{"B"}}},
+		},
+		{
+			"a binding that is not a font chain is ignored",
+			"#let margin-x = 1.5in\n#let link-color = rgb(\"#0563C1\")\n",
+			nil,
+		},
+		{
+			"an empty tuple names no family, so there is no role to check",
+			`#let body-font = ()`,
+			nil,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ParseChains(c.source)
+			if len(got) != len(c.want) {
+				t.Fatalf("ParseChains = %+v, want %+v", got, c.want)
+			}
+			for i := range got {
+				if got[i].Role != c.want[i].Role {
+					t.Errorf("chain %d role = %q, want %q", i, got[i].Role, c.want[i].Role)
+				}
+				if strings.Join(got[i].Families, "|") != strings.Join(c.want[i].Families, "|") {
+					t.Errorf("chain %d families = %v, want %v", i, got[i].Families, c.want[i].Families)
+				}
+			}
+		})
+	}
+}
 
-// entryRe captures each quoted family inside a tuple.
-var entryRe = regexp.MustCompile(`"([^"]*)"`)
+// The bundled template must be readable by the parser that checks it. Nothing
+// else ties the two together, and the failure is silent in the direction that
+// matters: a chain the parser cannot see is a role that reports nothing,
+// forever, whatever is installed.
+func TestBundledChainsAreReadable(t *testing.T) {
+	chains := BundledChains()
+	if len(chains) == 0 {
+		t.Fatal("no font chain could be parsed out of the embedded bundled template: the `#let <role>-font = (…)` shape the parser keys on has changed")
+	}
+	for _, want := range []string{"body", "heading", "title", "mono"} {
+		found := false
+		for _, c := range chains {
+			if c.Role == want {
+				found = true
+				if len(c.Families) == 0 {
+					t.Errorf("bundled chain %s-font names no family", want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("the bundled template no longer defines %s-font; `mdtypst check` would stop reporting that role", want)
+		}
+	}
+}
 
-// readChains parses the font tuples out of the EMBEDDED lib.typ — the same
-// bytes the binary installs — so the assertion cannot be defeated by a stale
-// working copy or a path that only resolves when the test runs from one
-// directory.
-func readChains(t *testing.T) map[string][]string {
-	t.Helper()
-	b, err := templates.FS.ReadFile("lib.typ")
+// Every family the bundled template's chains name must be a family typst could
+// plausibly be asked for — in particular, no entry may be empty, because an
+// empty family silently satisfies nothing and is invisible in the table.
+func TestBundledChainsNameNoEmptyFamily(t *testing.T) {
+	for _, c := range BundledChains() {
+		for i, f := range c.Families {
+			if strings.TrimSpace(f) == "" {
+				t.Errorf("%s names an empty family at position %d", c.Label(), i+1)
+			}
+		}
+	}
+}
+
+// TemplateChains is the whole point of the redesign: the chains come from the
+// template the compile resolved to, not from a table in this package. A user
+// template gets its OWN chain read.
+func TestTemplateChainsReadsAUserTemplate(t *testing.T) {
+	dir := t.TempDir()
+	tpl := filepath.Join(dir, "house.typ")
+	source := "#let body-font = (\"Palatino\", \"Georgia\")\n#let heading-font = (\"Futura\")\n" +
+		"#let template(..rest, body) = { body }\n"
+	if err := os.WriteFile(tpl, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := templateref.Resolve(tpl, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	chains := map[string][]string{}
-	for _, m := range chainRe.FindAllStringSubmatch(string(b), -1) {
-		name := m[1]
-		if !strings.HasSuffix(name, "-font") {
-			continue
-		}
-		var entries []string
-		for _, e := range entryRe.FindAllStringSubmatch(m[2], -1) {
-			entries = append(entries, e[1])
-		}
-		chains[name] = entries
+
+	chains, src := TemplateChains(ref, dir)
+	if len(chains) != 2 {
+		t.Fatalf("TemplateChains = %+v, want the two chains house.typ declares", chains)
 	}
-	return chains
+	if chains[0].Families[0] != "Palatino" {
+		t.Errorf("read %q as the preferred body face, want Palatino — the BUNDLED template's chain was reported instead", chains[0].Families[0])
+	}
+	if len(src.Warnings) != 0 {
+		t.Errorf("a readable template should produce no warning; got %v", src.Warnings)
+	}
 }
 
-// isOrderedSubsequence reports whether want appears inside have in order,
-// allowing other entries (the generic fallbacks) in between.
-func isOrderedSubsequence(want, have []string) bool {
-	i := 0
-	for _, h := range have {
-		if i < len(want) && strings.EqualFold(strings.TrimSpace(want[i]), strings.TrimSpace(h)) {
-			i++
-		}
+// A user who customised by copying the bundled package has a template.typ
+// whose chains live in the lib.typ beside it. Following that is the difference
+// between checking their template and reporting that it could not be read.
+func TestTemplateChainsFollowsASiblingLib(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "lib.typ"),
+		[]byte("#let body-font = (\"Palatino\")\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	return i == len(want)
+	tpl := filepath.Join(dir, "template.typ")
+	if err := os.WriteFile(tpl,
+		[]byte("#import \"lib.typ\": *\n#let template(..rest, body) = { body }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := templateref.Resolve(tpl, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	chains, _ := TemplateChains(ref, dir)
+	if len(chains) != 1 || chains[0].Families[0] != "Palatino" {
+		t.Fatalf("TemplateChains = %+v, want the sibling lib.typ's body chain", chains)
+	}
 }
 
-// TestRolesMatchTemplateChains ties the role table to the template it claims to
-// describe. Nothing else does, and drift is silent in both directions:
-//
-//   - A Roles entry ABSENT from the chain is the dangerous one. typst never
-//     looks for a family the template does not name, so it never reports it
-//     unresolved, so UnsatisfiedRoles finds an entry "not in the unresolved
-//     list" and calls the role satisfied — forever, whatever is installed. The
-//     gate is off for that role and nothing says so.
-//   - A chain entry missing from Roles only makes the preflight stricter than
-//     it needs to be, which is visible as a false warning.
-//
-// Order matters too: Roles documents preference, and a table listing a
-// lower-preference face first would report a role "found" on the wrong one.
-func TestRolesMatchTemplateChains(t *testing.T) {
-	chains := readChains(t)
+// The bundled ref reads the EMBEDDED package — the same bytes the binary
+// installs — so the answer cannot be defeated by a stale installed copy or by
+// the working directory the command happened to run from.
+func TestTemplateChainsReadsTheBundledTemplateFromTheBinary(t *testing.T) {
+	ref, err := templateref.Resolve("", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ref.IsBundled() {
+		t.Fatalf("fixture broken: %+v is not the bundled ref", ref)
+	}
+	chains, src := TemplateChains(ref, t.TempDir())
 	if len(chains) == 0 {
-		t.Fatal("parsed no font chains from the embedded lib.typ: the `#let x-font = (…)` shape this test keys on has changed")
+		t.Fatal("the bundled template's chains could not be read")
 	}
-
-	for _, r := range Roles {
-		chain, ok := chains[r.Chain]
-		if !ok {
-			t.Errorf("role %q names chain %q, which lib.typ does not define (chains found: %v)",
-				r.Label, r.Chain, keys(chains))
-			continue
-		}
-		if !isOrderedSubsequence(r.Fonts, chain) {
-			t.Errorf("role %q lists %v, which is not an ordered subsequence of %s = %v.\n"+
-				"A role font the template never names is never looked for by typst, so UnsatisfiedRoles would report %q satisfied no matter what is installed.",
-				r.Label, r.Fonts, r.Chain, chain, r.Label)
-		}
+	if src.Path != "@local/mdtypst:"+templateref.Version {
+		t.Errorf("source path = %q, want the package spec", src.Path)
 	}
 }
 
-// Every chain in the template should be covered by some role, or a whole
-// typographic role is unguarded.
-func TestEveryTemplateChainHasARole(t *testing.T) {
-	covered := map[string]bool{}
-	for _, r := range Roles {
-		covered[r.Chain] = true
+// A Typst package other than the bundled one cannot be read from here without
+// reimplementing typst's package resolution. It must SAY that rather than
+// return an empty chain list a caller could read as "nothing missing".
+func TestTemplateChainsWarnsOnAPackageItCannotRead(t *testing.T) {
+	ref, err := templateref.Resolve("@preview/some-template:1.0.0", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name := range readChains(t) {
-		if !covered[name] {
-			t.Errorf("lib.typ defines %s but no Role covers it: that role is unguarded by check and by --strict-fonts", name)
-		}
+	chains, src := TemplateChains(ref, t.TempDir())
+	if len(chains) != 0 {
+		t.Errorf("a foreign package's chains cannot be read; got %+v", chains)
 	}
-}
-
-// The subsequence helper is the whole assertion, so it gets its own teeth.
-func TestIsOrderedSubsequence(t *testing.T) {
-	cases := []struct {
-		want, have []string
-		ok         bool
-	}{
-		{[]string{"A", "B"}, []string{"A", "B", "Georgia"}, true},
-		{[]string{"A", "B"}, []string{"A", "X", "B", "Georgia"}, true},
-		{[]string{"a", "b"}, []string{"A", "B"}, true},           // case-insensitive
-		{[]string{"B", "A"}, []string{"A", "B"}, false},          // wrong order
-		{[]string{"A", "C"}, []string{"A", "B"}, false},          // absent entry
-		{[]string{"Equity A"}, []string{"Equity A Caps"}, false}, // not a substring match
+	if len(src.Warnings) == 0 {
+		t.Fatal("an unreadable template must produce a warning: an empty chain list read as a clean bill is the failure this whole module exists to prevent")
 	}
-	for _, c := range cases {
-		if got := isOrderedSubsequence(c.want, c.have); got != c.ok {
-			t.Errorf("isOrderedSubsequence(%v, %v) = %v, want %v", c.want, c.have, got, c.ok)
-		}
+	if !strings.Contains(src.Warnings[0], "@preview/some-template:1.0.0") {
+		t.Errorf("the warning should name the template; got %q", src.Warnings[0])
 	}
 }
 
-func keys(m map[string][]string) string {
-	var ks []string
-	for k := range m {
-		ks = append(ks, k)
+// A local template that declares no chain at all — one that sets its fonts some
+// way this parser does not model. Not a fault, and not a refusal: a warning.
+func TestTemplateChainsWarnsOnATemplateWithNoChains(t *testing.T) {
+	dir := t.TempDir()
+	tpl := filepath.Join(dir, "plain.typ")
+	if err := os.WriteFile(tpl, []byte("#let template(..rest, body) = { body }\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	return fmt.Sprint(ks)
+	ref, err := templateref.Resolve(tpl, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chains, src := TemplateChains(ref, dir)
+	if len(chains) != 0 {
+		t.Errorf("got %+v, want no chain", chains)
+	}
+	if len(src.Warnings) == 0 {
+		t.Fatal("a template with no readable chain must say so")
+	}
+}
+
+// And a template that is not there at all.
+func TestTemplateChainsWarnsOnAnUnreadableFile(t *testing.T) {
+	dir := t.TempDir()
+	ref, err := templateref.Resolve(filepath.Join(dir, "absent.typ"), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chains, src := TemplateChains(ref, dir)
+	if len(chains) != 0 || len(src.Warnings) == 0 {
+		t.Fatalf("an unreadable template must warn and report no chain; got %+v / %v", chains, src.Warnings)
+	}
 }

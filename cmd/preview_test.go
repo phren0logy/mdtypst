@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/phren0logy/mdtypst/internal/driver"
+	"github.com/phren0logy/mdtypst/internal/fontcache"
 )
 
 func TestPreviewErrorsWhenTinymistMissing(t *testing.T) {
@@ -59,6 +60,17 @@ func TestPreviewWritesDriverAndRunsTinymist(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 
+	// The bundled fonts go somewhere this test owns, and are installed there,
+	// so the expected argv is a property of the code rather than of whatever
+	// this machine happens to have cached. Without the override the assertion
+	// passes or fails depending on whether the developer has ever run mdtypst,
+	// which is not a test.
+	fontDir := filepath.Join(t.TempDir(), "fonts")
+	t.Setenv(fontcache.DirEnv, fontDir)
+	if _, err := fontcache.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+
 	dir := t.TempDir()
 	md := filepath.Join(dir, "doc.md")
 	if err := os.WriteFile(md, []byte("# x\n"), 0o644); err != nil {
@@ -81,7 +93,13 @@ func TestPreviewWritesDriverAndRunsTinymist(t *testing.T) {
 	// doc.md has no frontmatter, so it declares no variables: per the vars
 	// package's rule, the generated {{today}} value is withheld entirely and
 	// the argv is fully deterministic — no date, no flakiness, exact compare.
-	want := "preview --root " + dir + " --input mdfile=doc.md " + drv + " --open"
+	//
+	// --font-path is part of the contract, not incidental: tinymist takes it
+	// with the same meaning typst does, so a preview that omitted it would be
+	// set in different faces from the compile of the same document — which is
+	// the whole point of previewing.
+	want := "preview --root " + dir + " --input mdfile=doc.md --font-path " + fontDir +
+		" " + drv + " --open"
 	if got != want {
 		t.Errorf("tinymist argv = %q\nwant %q", got, want)
 	}

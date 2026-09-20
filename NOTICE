@@ -1,0 +1,58 @@
+mdtypst
+Copyright (c) 2026 SiftSage LLC
+
+This product includes software developed by SiftSage LLC, licensed under the
+MIT License. See LICENSE.
+
+================================================================================
+Bundled fonts
+================================================================================
+
+fonts/source-sans-3/
+    SourceSans3-Regular.otf
+    SourceSans3-Semibold.otf
+
+Source Sans 3
+Copyright 2010-2022 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. All Rights Reserved. Source is a trademark of Adobe in the United
+States and/or other countries.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The full licence text travels with the fonts, at
+fonts/source-sans-3/LICENSE.md, and is also available with a FAQ at
+http://scripts.sil.org/OFL
+
+The OFL is not the MIT licence that covers the rest of this repository. In
+particular it forbids selling the fonts on their own, requires that any
+derivative font be released under the OFL as well, and reserves the name
+"Source" — a modified version may not be distributed under that name. None of
+those conditions reaches the program: they attach to the font files and to
+anything derived from them.
+
+Provenance, so that a recipient can verify these are the files Adobe published
+rather than files someone re-exported:
+
+    Upstream       https://github.com/adobe-fonts/source-sans
+    Release tag    3.052R
+    Asset          OTF-source-sans-3.052R.zip
+    Asset SHA-256  a4ebbdea20b08ccbd7bf3665a9462454eefdd01d9a6307129d3b3d4672981074
+
+    SourceSans3-Regular.otf   334,924 bytes
+                              sha256 08df266400933d3178d081a45f94a08814c3e55b4
+                                     b7dd2e0ff69cb1329f13ab6
+    SourceSans3-Semibold.otf  339,636 bytes
+                              sha256 36f1cd2c344aa3109e64429bce41a41e4b2b923beb
+                                     2db19b8dbf9bb56f05a4f9
+    LICENSE.md                from the 3.052R tag
+                              sha256 89ad2c4f66dd29127527493e729c31e731f111cf10
+                                     faf5774c3db9275ed0c22c
+
+MEASURED 2026-09-20: each digest above was computed from the downloaded files
+themselves, and the two OTF sizes were read with `stat`.
+
+Why these two weights and no others: the template asks for `regular` and
+`semibold` and for nothing else. The italics are deliberately absent, and the
+template's own comment records why — Source Sans 3's Italic and Semibold Italic
+carry no `smcp` table at all, so an italic word inside a small-caps heading
+renders as ordinary italic lowercase whatever is shipped. Bundling faces that
+would not fix that, in a repository, is weight without a use.

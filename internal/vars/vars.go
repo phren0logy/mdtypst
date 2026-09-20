@@ -235,7 +235,7 @@ var singleQuotedScalarRE = regexp.MustCompile(`'[^'\n]*\{\{[A-Za-z0-9_-]+\}\}[^'
 // line — an opening `"` up to the next `"` on the same line. SingleQuoted
 // strips these spans out of each line before applying singleQuotedScalarRE,
 // because two apostrophes inside a double-quoted value (e.g.
-// `title: "O'Brien {{case}} and D'Angelo"`) otherwise read as a
+// `title: "O'Doe {{case}} and D'Roe"`) otherwise read as a
 // single-quote PAIR containing a placeholder — a false positive, since the
 // value is correctly double-quoted and needs no warning at all.
 var doubleQuotedSpanRE = regexp.MustCompile(`"[^"\n]*"`)

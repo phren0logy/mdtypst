@@ -28,9 +28,12 @@ type fakeTypst struct {
 	failCompile bool
 }
 
-// allMBTypePrimaries satisfies every role in internal/fonts, i.e. the machine
-// this fake stands in for has the fonts the bundled template actually wants.
-var allMBTypePrimaries = []string{"Equity OT A", "Concourse OT 3", "Concourse 6 Caps", "Triplicate OT B"}
+// allBundledPrimaries is the first entry of every chain the BUNDLED template
+// declares, i.e. the machine this fake stands in for has exactly the faces that
+// template prefers. Read off templates/lib.typ; internal/fonts no longer
+// carries a second copy of them, and TestGateFixtureMatchesTheBundledChains
+// keeps this list honest.
+var allBundledPrimaries = []string{"Libertinus Serif", "Source Sans 3", "DejaVu Sans Mono"}
 
 // realWording is what typst 0.15.1 emits, MEASURED.
 const realWording = "doc.typ:1:16: warning: unknown font family: georgia\ndoc.typ:1:16: warning: unknown font family: arial\n"
@@ -103,7 +106,7 @@ func runCompile(t *testing.T, args ...string) (stderr string, err error) {
 func TestStrictFontsFailsClosedOnUnreadableDiagnostic(t *testing.T) {
 	fakeTypst{
 		stderr:   "doc.typ:1:16: warning: could not find font family `georgia`\n",
-		fontList: allMBTypePrimaries,
+		fontList: allBundledPrimaries,
 	}.install(t)
 	md, out := fixture(t)
 
@@ -130,7 +133,7 @@ func TestStrictFontsFailsClosedOnUnreadableDiagnostic(t *testing.T) {
 // typst actually uses today. This must pass, or the test above is only
 // detecting that a fake typst was used.
 func TestStrictFontsPassesOnReadableDiagnosticWithRolesSatisfied(t *testing.T) {
-	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries}.install(t)
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
 	md, out := fixture(t)
 
 	stderr, err := runCompile(t, md, out, "--strict-fonts")
@@ -147,7 +150,7 @@ func TestStrictFontsPassesOnReadableDiagnosticWithRolesSatisfied(t *testing.T) {
 // and the PDF was exactly right. A gate that fails on the best possible outcome
 // can never be switched on.
 func TestStrictFontsDoesNotFireWhenOnlyFallbackEntriesAreUnavailable(t *testing.T) {
-	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries}.install(t)
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
 	md, out := fixture(t)
 
 	stderr, err := runCompile(t, md, out, "--strict-fonts")
@@ -173,7 +176,7 @@ func TestStrictFontsFailsWhenARoleResolvedToNothing(t *testing.T) {
 	if !strings.Contains(err.Error(), "no preferred font installed for") {
 		t.Errorf("error should name the roles; got %q", err)
 	}
-	for _, role := range []string{"Body", "Headings", "Cover title", "Monospace"} {
+	for _, role := range []string{"body-font", "heading-font", "title-font", "mono-font"} {
 		if !strings.Contains(err.Error(), role) {
 			t.Errorf("error should name role %q; got %q", role, err)
 		}
@@ -186,7 +189,7 @@ func TestStrictFontsFailsWhenARoleResolvedToNothing(t *testing.T) {
 // B4. The gate must take the document away, not merely disapprove of it: a
 // pipeline reads the path, not the exit status.
 func TestFailedCompileLeavesNoPartialOutput(t *testing.T) {
-	fakeTypst{fontList: allMBTypePrimaries, failCompile: true}.install(t)
+	fakeTypst{fontList: allBundledPrimaries, failCompile: true}.install(t)
 	md, out := fixture(t)
 
 	if _, err := runCompile(t, md, out); err == nil {
@@ -209,12 +212,11 @@ func TestFailedCompileLeavesNoPartialOutput(t *testing.T) {
 	}
 }
 
-// The role table describes the bundled template's chains and nothing else.
-// Against a custom template it would report every role satisfied for a document
-// rendering entirely in a face nobody has, so --strict-fonts must say it does
-// not answer rather than answer wrongly. The wording matters: this is a
-// question mdtypst does not answer today, not one that cannot be answered.
-func TestStrictFontsSaysSoWhenItDoesNotCheckACustomTemplate(t *testing.T) {
+// A template whose font chains cannot be READ is the one case left where the
+// role check has nothing to say — a template that sets its fonts some way this
+// parser does not recognise. It must say it did not answer rather than answer
+// wrongly, and it must not refuse: compiling such a template is legitimate.
+func TestStrictFontsSaysSoWhenItCannotReadATemplatesChains(t *testing.T) {
 	fakeTypst{stderr: realWording, fontList: []string{"DejaVu Sans"}}.install(t)
 	md, out := fixture(t)
 	tpl := filepath.Join(filepath.Dir(md), "custom.typ")
@@ -226,11 +228,11 @@ func TestStrictFontsSaysSoWhenItDoesNotCheckACustomTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the role check does not apply to a custom template, so it must not fail: %v", err)
 	}
-	if !strings.Contains(stderr, "does not check typographic roles") {
+	if !strings.Contains(stderr, "checked no typographic role") {
 		t.Errorf("stderr should say the role check was skipped; got %q", stderr)
 	}
-	if strings.Contains(stderr, "cannot check typographic roles") {
-		t.Errorf("stderr overstates the limit as impossibility; got %q", stderr)
+	if !strings.Contains(stderr, "could not read this template's font chains") {
+		t.Errorf("stderr should say WHY no role was checked; got %q", stderr)
 	}
 	if !strings.Contains(stderr, "--require-font") {
 		t.Errorf("stderr should point at the gate that does apply; got %q", stderr)
@@ -241,16 +243,16 @@ func TestStrictFontsSaysSoWhenItDoesNotCheckACustomTemplate(t *testing.T) {
 // family was available, which is the one thing the warning list answers.
 func TestRequireFontFailsWhenTheNamedFamilyWasUnavailable(t *testing.T) {
 	fakeTypst{
-		stderr:   "doc.typ:1:16: warning: unknown font family: equity ot a\n",
-		fontList: allMBTypePrimaries,
+		stderr:   "doc.typ:1:16: warning: unknown font family: libertinus serif\n",
+		fontList: allBundledPrimaries,
 	}.install(t)
 	md, out := fixture(t)
 
-	_, err := runCompile(t, md, out, "--require-font", "Equity OT A")
+	_, err := runCompile(t, md, out, "--require-font", "Libertinus Serif")
 	if err == nil {
 		t.Fatal("--require-font must fail when typst could not find the named family")
 	}
-	if !strings.Contains(err.Error(), "Equity OT A") {
+	if !strings.Contains(err.Error(), "Libertinus Serif") {
 		t.Errorf("error should name the family as the user spelled it; got %q", err)
 	}
 	if _, statErr := os.Stat(out); statErr == nil {
@@ -259,11 +261,11 @@ func TestRequireFontFailsWhenTheNamedFamilyWasUnavailable(t *testing.T) {
 }
 
 func TestRequireFontPassesWhenTheNamedFamilyResolved(t *testing.T) {
-	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries}.install(t)
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
 	md, out := fixture(t)
 
-	if _, err := runCompile(t, md, out, "--require-font", "Equity OT A"); err != nil {
-		t.Fatalf("Equity OT A was not in the unavailable list, so the gate must pass: %v", err)
+	if _, err := runCompile(t, md, out, "--require-font", "Libertinus Serif"); err != nil {
+		t.Fatalf("Libertinus Serif was not in the unavailable list, so the gate must pass: %v", err)
 	}
 	if _, err := os.Stat(out); err != nil {
 		t.Errorf("an accepted document is missing from the output path: %v", err)
@@ -274,7 +276,7 @@ func TestRequireFontPassesWhenTheNamedFamilyResolved(t *testing.T) {
 // would make the flag unshippable, which is the defect this gate was reshaped
 // to fix. The unreadable-line check is what actually catches a rewording.
 func TestStrictFontsNotesAnUnmeasuredTypstVersionWithoutFailing(t *testing.T) {
-	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries, version: "0.99.0 (cafebabe)"}.install(t)
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries, version: "0.99.0 (cafebabe)"}.install(t)
 	md, out := fixture(t)
 
 	stderr, err := runCompile(t, md, out, "--strict-fonts")
@@ -287,17 +289,19 @@ func TestStrictFontsNotesAnUnmeasuredTypstVersionWithoutFailing(t *testing.T) {
 }
 
 // R1. The role gate used to ask `typst fonts` with a substring match, so an
-// installed "Equity A Caps" satisfied the role font "Equity A" and the gate
+// installed "Libertinus Serif Display" satisfied the chain entry
+// "Libertinus Serif" and the gate
 // accepted a PDF whose body had rendered in typst's embedded face — while the
-// same run printed the proof, `did not find "equity ot a", "equity a"`, on
+// same run printed the proof, `did not find "libertinus serif", …`, on
 // stderr. MEASURED against typst 0.15.1 in a sandbox holding exactly this set.
 func TestStrictFontsFailsWhenACapsVariantStandsInForTheTextFace(t *testing.T) {
 	fakeTypst{
-		// typst looked for both Body chain entries and found neither.
-		stderr: "doc.typ:1:16: warning: unknown font family: equity ot a\n" +
-			"doc.typ:1:16: warning: unknown font family: equity a\n",
-		// ...while `typst fonts` lists a name that CONTAINS "Equity A".
-		fontList: []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"},
+		// typst looked for every body-chain entry and found none of them.
+		stderr: "doc.typ:1:16: warning: unknown font family: libertinus serif\n" +
+			"doc.typ:1:16: warning: unknown font family: georgia\n" +
+			"doc.typ:1:16: warning: unknown font family: times new roman\n",
+		// ...while `typst fonts` lists a name that CONTAINS "Libertinus Serif".
+		fontList: []string{"Libertinus Serif Display", "Source Sans 3", "DejaVu Sans Mono"},
 	}.install(t)
 	md, out := fixture(t)
 
@@ -305,8 +309,8 @@ func TestStrictFontsFailsWhenACapsVariantStandsInForTheTextFace(t *testing.T) {
 	if err == nil {
 		t.Fatal("--strict-fonts accepted a document whose body font resolved to nothing, while holding the proof that it did")
 	}
-	if !strings.Contains(err.Error(), "Body") {
-		t.Errorf("error should name the Body role; got %q", err)
+	if !strings.Contains(err.Error(), "body-font") {
+		t.Errorf("error should name the body-font role; got %q", err)
 	}
 	if _, statErr := os.Stat(out); statErr == nil {
 		t.Error("a refused document was left at the caller's output path")
@@ -330,12 +334,12 @@ func TestStrictFontsKeepsTheInstalledListFloor(t *testing.T) {
 // most.
 func TestRequireFontFailsClosedOnUnreadableDiagnostic(t *testing.T) {
 	fakeTypst{
-		stderr:   "doc.typ:1:16: warning: could not find font family `equity ot a`\n",
-		fontList: allMBTypePrimaries,
+		stderr:   "doc.typ:1:16: warning: could not find font family `libertinus serif`\n",
+		fontList: allBundledPrimaries,
 	}.install(t)
 	md, out := fixture(t)
 
-	_, err := runCompile(t, md, out, "--require-font", "Equity OT A")
+	_, err := runCompile(t, md, out, "--require-font", "Libertinus Serif")
 	if err == nil {
 		t.Fatal("--require-font alone passed on a font diagnostic it could not read: the gate fails open")
 	}
@@ -352,7 +356,7 @@ func TestRequireFontFailsClosedOnUnreadableDiagnostic(t *testing.T) {
 func TestUnreadableDiagnosticIsNotAnErrorWithoutAGate(t *testing.T) {
 	fakeTypst{
 		stderr:   "doc.typ:1:16: warning: could not find font family `georgia`\n",
-		fontList: allMBTypePrimaries,
+		fontList: allBundledPrimaries,
 	}.install(t)
 	md, out := fixture(t)
 
@@ -374,7 +378,7 @@ func TestUnreadableDiagnosticIsNotAnErrorWithoutAGate(t *testing.T) {
 // must be whatever a normal create yields here, umask included — not a
 // hardcoded constant, which would only move the bug.
 func TestPromotedPDFCarriesTheSameModeAsANormalCreate(t *testing.T) {
-	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries}.install(t)
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries}.install(t)
 	md, out := fixture(t)
 
 	if _, err := runCompile(t, md, out); err != nil {
@@ -406,15 +410,17 @@ func TestPromotedPDFCarriesTheSameModeAsANormalCreate(t *testing.T) {
 // where "face" is absent from the font-word list while "typeface" is present —
 // and the line is neither parsed nor flagged unreadable. Both lists come back
 // empty, UnsatisfiedRoles goes vacuously quiet, and the union collapses onto
-// fonts.Missing. With Missing substring-matching, "Equity A Caps" satisfied
-// "Equity A" and the gate passed a PDF whose body was typst's embedded face:
+// fonts.Missing. With Missing substring-matching, "Libertinus Serif Display"
+// satisfied "Libertinus Serif" and the gate passed a PDF whose body was a face
+// the template never named:
 // bit for bit the R1 failure, reached through the half that was supposed to be
 // the floor.
 func TestStrictFontsSurvivesANounRewordingOnACapsOnlyMachine(t *testing.T) {
 	fakeTypst{
-		stderr: "doc.typ:1:16: warning: unknown face: equity ot a\n" +
-			"doc.typ:1:16: warning: unknown face: equity a\n",
-		fontList: []string{"Concourse 6 Caps", "Concourse OT 3", "Equity A Caps", "Triplicate OT B"},
+		stderr: "doc.typ:1:16: warning: unknown face: libertinus serif\n" +
+			"doc.typ:1:16: warning: unknown face: georgia\n" +
+			"doc.typ:1:16: warning: unknown face: times new roman\n",
+		fontList: []string{"Libertinus Serif Display", "Source Sans 3", "DejaVu Sans Mono"},
 	}.install(t)
 	md, out := fixture(t)
 
@@ -422,8 +428,8 @@ func TestStrictFontsSurvivesANounRewordingOnACapsOnlyMachine(t *testing.T) {
 	if err == nil {
 		t.Fatal("a one-noun rewording reinstated R1: --strict-fonts accepted a document whose body font resolved to nothing")
 	}
-	if !strings.Contains(err.Error(), "Body") {
-		t.Errorf("error should name the Body role; got %q", err)
+	if !strings.Contains(err.Error(), "body-font") {
+		t.Errorf("error should name the body-font role; got %q", err)
 	}
 	if _, statErr := os.Stat(out); statErr == nil {
 		t.Error("a refused document was left at the caller's output path")
@@ -456,12 +462,12 @@ func TestUnmeasuredTypstRefusesAFloorlessGate(t *testing.T) {
 		custom bool
 		args   []string
 	}{
-		{"require-font has only the parsed list", false, []string{"--require-font", "Equity OT A"}},
-		{"strict-fonts under -t can only check readability", true, []string{"--strict-fonts"}},
+		{"require-font has only the parsed list", false, []string{"--require-font", "Libertinus Serif"}},
+		{"strict-fonts on an unreadable chain can only check readability", true, []string{"--strict-fonts"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fakeTypst{stderr: realWording, fontList: allMBTypePrimaries, version: "0.99.0 (cafebabe)"}.install(t)
+			fakeTypst{stderr: realWording, fontList: allBundledPrimaries, version: "0.99.0 (cafebabe)"}.install(t)
 			md, out := fixture(t)
 
 			args := []string{md, out}
@@ -493,11 +499,11 @@ func TestUnmeasuredTypstRefusesAFloorlessGate(t *testing.T) {
 	}
 }
 
-// ...but --strict-fonts on the bundled template keeps the note, because
+// ...but --strict-fonts on a template whose chains WERE read keeps the note, because
 // fonts.Missing underneath it survives a rewording. Refusing here would be B2
 // again: a correct configuration turned away.
 func TestUnmeasuredTypstOnlyNotesWhenTheGateHasAFloor(t *testing.T) {
-	fakeTypst{stderr: realWording, fontList: allMBTypePrimaries, version: "0.99.0 (cafebabe)"}.install(t)
+	fakeTypst{stderr: realWording, fontList: allBundledPrimaries, version: "0.99.0 (cafebabe)"}.install(t)
 	md, out := fixture(t)
 
 	stderr, err := runCompile(t, md, out, "--strict-fonts")

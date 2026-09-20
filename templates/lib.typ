@@ -9,42 +9,69 @@
 #let margin-x = 1.5in
 #let margin-top = 1in
 #let margin-bottom = 1.25in
+// Letterspacing applied wherever small caps are set.
+//
+// 0.08em is 8% OF THE EM, which is what puts it inside the 5–12% Butterick
+// recommends for caps and small caps. That band is a fraction of the em, so the
+// value satisfies it for any face whatsoever — changing the typeface cannot
+// move a number expressed in em out of a band expressed in em, and the original
+// choice therefore carries over to Source Sans 3 without needing a measurement
+// to justify it.
+//
+// What a measurement CAN say is how loose 8% of the em looks against the width
+// of the glyphs it separates, which does differ by face. MEASURED (typst 0.15.1
+// (9dfd3a08), `measure()` on a 16-character string at 12.5pt): the mean
+// small-cap advance is 0.502em in Source Sans 3 Semibold against 0.546em in
+// Concourse OT 3 Semibold, the face this constant was first set against. So the
+// same 0.08em is 15.9% of a glyph advance here where it was 14.7% there —
+// marginally looser, by about a point of ratio.
+//
+// That is an observation, not a reason to retune. It is well under the
+// difference between the ends of the recommended band, and a number tuned to a
+// face this template no longer names would be worse than the general rule.
 #let caps-tracking = 0.08em
+// Applied to the footer, which is set in sentence case rather than small caps,
+// so it is an ordinary mild loosening and not a caps-tracking decision.
 #let footer-tracking = 0.03em
 #let signature-line-thickness = 0.4pt
 
 // ---- Fonts (primary first, then fallbacks) ----
 //
-// Source Sans 3 sits ahead of Arial in both sans chains because typst embeds no
-// proportional sans at all — only DejaVu Sans Mono, Libertinus Serif and New
-// Computer Modern — so a machine without Concourse and without the Microsoft
-// core faces has nothing to fall through to but a serif. It is also the only
-// entry in either sans chain with real small caps: typst does not synthesize
-// them, so a face lacking `smcp` renders `smallcaps()` as ordinary tracked-out
-// lowercase, silently. Six of this template's roles apply small caps, including
-// the cover title, and neither Arial nor `Concourse 6 Caps` carries `smcp`.
+// Every chain leads with a face that is present wherever `typst` is, so the
+// default template renders the same document on a stock machine as on a
+// fully-equipped one. That is the whole design rule here: a default that
+// resolves to nothing on most machines is not a default.
+//
+// MEASURED (typst 0.15.1 (9dfd3a08), `typst fonts --ignore-system-fonts`):
+// typst embeds Libertinus Serif, New Computer Modern, NCM Math and DejaVu Sans
+// Mono — a serif, a serif, a math face and a monospace, and NO proportional
+// sans at all. So the serif and monospace roles can lead with an embedded face
+// and are satisfied everywhere; the two sans roles cannot, and lead with
+// Source Sans 3 instead. mdtypst bundles Source Sans 3 under `fonts/` (OFL 1.1)
+// so that the one family a user may have to install travels with the repo.
+//
+// Source Sans 3 rather than the system sans for a second reason: typst does not
+// synthesize small caps, so a face without `smcp` renders `smallcaps()` as
+// ordinary tracked-out lowercase, silently. This template sets six things in
+// small caps, including the cover title. MEASURED, same typst, via `measure()`
+// with and without `features: ("smcp",)`: Source Sans 3 Semibold changes set
+// width (97.50pt -> 100.52pt) and so carries real small caps; Arial and
+// Helvetica are not on this machine to measure and are named only as fallbacks.
 //
 // KNOWN LIMITATION. Source Sans 3's Italic and Semibold Italic have no `smcp`
 // at all — the tag is absent from GSUB. A markdown heading containing emphasis
 // therefore renders that one word as ordinary italic lowercase inside a line of
-// small caps, whenever the sans chain has fallen through to Source Sans 3.
-// Nothing else in this template touches sans italic.
-#let body-font = ("Equity OT A", "Equity A", "Georgia", "Times New Roman")
-#let heading-font = ("Concourse OT 3", "Concourse 3", "Source Sans 3", "Arial")
-// Caps font first so the cover title gets REAL small caps (Concourse OT 6 has
-// no smcp). smallcaps()/smcp is still applied so the OT-weight fallbacks also
-// render as small caps.
-#let title-font = ("Concourse 6 Caps", "Concourse OT 4", "Concourse 4", "Source Sans 3", "Arial")
-#let mono-font = ("Triplicate OT B", "Triplicate B", "Courier New")
-
-// ---- Default confidentiality footer text (generic) ----
-#let default-confidentiality = [
-  CONFIDENTIAL: This document contains confidential information. Further disclosure
-  is prohibited without specific consent or as otherwise legally permissible.
-]
+// small caps. Nothing else in this template touches sans italic.
+#let body-font = ("Libertinus Serif", "Georgia", "Times New Roman")
+#let heading-font = ("Source Sans 3", "Arial", "Helvetica")
+// Same chain as the headings: the cover title differs by size and tracking, not
+// by family. It stays a separate binding because a template that wants a
+// display face for the title should have one place to put it.
+#let title-font = ("Source Sans 3", "Arial", "Helvetica")
+#let mono-font = ("DejaVu Sans Mono", "Courier New")
 
 // ---- Signature block ----
-#let signature-block(name: "", credentials: (), closing: "Respectfully Submitted,", signature-space: 0.6in) = {
+#let signature-block(name: "", credentials: (), closing: "Sincerely,", signature-space: 0.6in) = {
   // The spacer sits outside the unbreakable block so that only the closing,
   // the wet-signature gap, and the name lines must fit on the page — keeping
   // the signature attached to the closing text instead of jumping to a fresh
@@ -111,11 +138,13 @@
 }
 
 // title: the full appendix heading. Set from the document's `appendix-title`
-// frontmatter key when present, so a report can label it "Appendix A: ..." and
-// choose its own wording. The heading carries a slugified label so a Markdown
+// frontmatter key when present, so a document can label it "Appendix A: ..."
+// and choose its own wording. The default is the bare word, because a default
+// that names what the appendix CONTAINS is a house convention rather than a
+// generic one. The heading carries a slugified label so a Markdown
 // cross-reference, [Appendix A: ...](#appendix-a-...), resolves to it — the
 // heading is emitted here rather than by cmarker, so cmarker cannot label it.
-#let appendix(file-content, title: "Appendix: Sources of Information", source: none) = {
+#let appendix(file-content, title: "Appendix", source: none) = {
   let subtitle = title
   if type(file-content) != str or file-content.trim() == "" {
     heading(level: 1)[#subtitle]

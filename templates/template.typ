@@ -47,16 +47,12 @@
     #if "name" in lh [#text(weight: "bold")[#lh.at("name")] \ ]
     #if "contact" in lh [#for line in _as-lines(lh.at("contact")) [#line \ ]]
     #if "address" in lh [#v(0.4em) #for line in _as-lines(lh.at("address")) [#line \ ]]
-    #if "services" in lh and lh.at("services") != none [
-      #v(0.4em)
-      #text(size: 7.5pt)[#for s in lh.at("services") [• #s \ ]]
-    ]
   ]
 ]
 
-#let _title-column(title, author, subject, date, show-author, show-toc, toc-depth) = [
-  // No explicit weight: the caps font (Concourse 6 Caps) carries its own weight;
-  // forcing "bold" could synthesize faux bold. Lining figures (caps context).
+#let _title-column(title, author, date, show-author, show-toc, toc-depth) = [
+  // No explicit weight: a display face may carry its own, and forcing "bold"
+  // could synthesize faux bold. Lining figures (caps context).
   // hyphenate: false — a hyphen-broken word in 24pt small caps reads as a typo,
   // not as justification; the title wraps on a word boundary instead.
   #text(font: title-font, size: 24pt, tracking: 0.05em, number-type: "lining",
@@ -64,13 +60,10 @@
     #smallcaps(if title == none { "" } else { title })
   ]
   #v(0.8em)
-  // Subject leads: on an examination report the person examined is the primary
-  // identifier, and the author is usually already named in the letterhead.
   // `show-author: false` drops the Author row from the cover only — `author`
   // still sets the PDF document metadata and the running header.
   #grid(
     columns: (auto, 1fr), column-gutter: 1em, row-gutter: 0.3em,
-    ..if subject != none { (text(weight: "bold")[Subject], [#subject]) } else { () },
     ..if show-author and author != none { (text(weight: "bold")[Author], [#_authors-inline(author)]) } else { () },
     ..if date != none { (text(weight: "bold")[Date], [#date]) } else { () },
   )
@@ -85,7 +78,6 @@
 #let template(
   title: none,
   author: none,
-  subject: none,
   date: none,
   show-author: true,
   show-cover: false,
@@ -118,7 +110,12 @@
     costs: (widow: 100%, orphan: 100%))
   set par(justify: false, leading: 0.6em, spacing: 1.0em)
 
-  let conf-content = if confidentiality == false { none } else if confidentiality == none { default-confidentiality } else { [#confidentiality] }
+  // No default notice. A generic template that stamped every page of every
+  // document with a confidentiality legend would be asserting something about
+  // documents it knows nothing about — and a legend that appears by default is
+  // one nobody chose, which is exactly the kind a reader learns to ignore.
+  // `confidentiality: "..."` opts in; `false` and the default are both silent.
+  let conf-content = if confidentiality == false or confidentiality == none { none } else { [#confidentiality] }
 
   set page(
     paper: "us-letter",
@@ -185,7 +182,8 @@
 
   // Links. External URLs keep the accent color (the only cue a URL is clickable).
   // Internal references (e.g. a Markdown link to a heading, [text](#slug)) render
-  // in Concourse small caps + accent, with the target heading's page auto-appended.
+  // in the heading face's small caps + accent, with the target heading's page
+  // auto-appended.
   show link: it => {
     if type(it.dest) == str {
       // External URL.
@@ -223,20 +221,18 @@
       grid(
         columns: (1.25in, 1fr), column-gutter: 0.4in,
         _letterhead-column(letterhead),
-        _title-column(title, author, subject, date, show-author, show-toc, toc-depth),
+        _title-column(title, author, date, show-author, show-toc, toc-depth),
       )
     } else {
-      _title-column(title, author, subject, date, show-author, show-toc, toc-depth)
+      _title-column(title, author, date, show-author, show-toc, toc-depth)
     }
     pagebreak()
   }
 
-  // The running head identifies the document, so on an examination report it
-  // names the person examined: a loose page should be traceable to the right
-  // file, and the author is already on the cover. Falls back to the first
-  // author where no subject is declared, which is the right line for a
-  // document that has no subject (a letter, a memorandum).
-  let running-name = if subject != none { subject } else { _first-author(author) }
+  // The running head identifies the document, so that a loose page is traceable
+  // back to the right file. The first author is what it names: the title is
+  // already at the top of the cover, and an author is the shorter line.
+  let running-name = _first-author(author)
 
   set page(header: if not show-cover { none } else {
     context align(right)[

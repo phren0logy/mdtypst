@@ -33,8 +33,8 @@ var hyphenRunRE = regexp.MustCompile(`-+`)
 // Non-ASCII letters (é, 日本, …) are removed rather than transliterated;
 // that is a deliberate simplification, not an oversight.
 //
-// Worked example: `In re: Estate of O'Brien, No. 24CV-1138` becomes
-// `In-re-Estate-of-OBrien-No-24CV-1138`.
+// Worked example: `In re: Estate of O'Doe, No. 00CV-0000` becomes
+// `In-re-Estate-of-ODoe-No-00CV-0000`.
 func Slug(s string) string {
 	s = nonSlugRE.ReplaceAllString(s, "")
 	s = whitespaceRunRE.ReplaceAllString(s, "-")
