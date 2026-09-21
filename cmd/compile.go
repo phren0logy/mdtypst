@@ -8,6 +8,7 @@ import (
 
 	"github.com/phren0logy/mdtypst/internal/driver"
 	"github.com/phren0logy/mdtypst/internal/fonts"
+	"github.com/phren0logy/mdtypst/internal/pkgcache"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 	"github.com/spf13/cobra"
 )
@@ -63,6 +64,13 @@ func newCompileCmd() *cobra.Command {
 			// post-substitution check is kept as a safety net.
 			if outTemplate != "" && strings.ToLower(filepath.Ext(outTemplate)) != ".pdf" {
 				return fmt.Errorf("only .pdf output is supported (got %s)", filepath.Ext(outTemplate))
+			}
+			// The driver this is about to write imports signature-block and
+			// appendix from the bundled package, so a compile under a package
+			// this build did not install is a document this build cannot
+			// account for. main() has already tried; Require says so out loud.
+			if _, err := pkgcache.Require(); err != nil {
+				return err
 			}
 			ref, err := resolveTemplate(tmpl, md)
 			if err != nil {

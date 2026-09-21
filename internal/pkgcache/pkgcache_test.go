@@ -308,3 +308,95 @@ func firstAppendixLine(s string) string {
 	}
 	return "(no appendix signature found)"
 }
+
+// unwritablePackageDir stages the one state in which mdtypst used to compile
+// against a template it had not installed: the package directory holds an older
+// copy and cannot be rewritten.
+//
+// It returns the directory, or skips. Running as root defeats the mode bits, and
+// so does a filesystem that ignores them; a run in which Ensure simply repaired
+// the package proves nothing about Require, and a spec that passed anyway would
+// be the kind that is green for the wrong reason.
+func unwritablePackageDir(t *testing.T) string {
+	t.Helper()
+	data := t.TempDir()
+	t.Setenv("TYPST_PACKAGE_PATH", data)
+	dir := filepath.Join(data, "local", "mdtypst", templateref.Version)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// An OLDER template: the bundled file names, with content this build does
+	// not carry, and a manifest declaring an earlier version — what a machine
+	// that has upgraded once looks like.
+	for name, body := range map[string]string{
+		"typst.toml":   "[package]\nname = \"mdtypst\"\nversion = \"0.0.1\"\nentrypoint = \"mdtypst.typ\"\n",
+		"mdtypst.typ":  "// stale\n",
+		"template.typ": "// stale\n",
+		"lib.typ":      "#let body-font = (\"Stale Face\")\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if err := os.WriteFile(filepath.Join(dir, ".probe"), []byte("x"), 0o644); err == nil {
+		_ = os.Remove(filepath.Join(dir, ".probe"))
+		t.Skip("the read-only chmod did not take (running as root, or a filesystem that ignores mode bits), so Ensure would simply repair the package")
+	}
+	return dir
+}
+
+// TestRequireFailsWhenTheInstallCannotBeApplied is the guard LCA-1793 asked
+// for. Ensure's contract is unchanged — it reports the failure and leaves the
+// caller to decide — and Require is what a compile calls instead.
+func TestRequireFailsWhenTheInstallCannotBeApplied(t *testing.T) {
+	dir := unwritablePackageDir(t)
+
+	// Ensure still only REPORTS it. This half is what made the defect silent:
+	// main() prints the error and carries on, which is right for --version and
+	// wrong for a compile.
+	if _, err := Ensure(); err == nil {
+		t.Fatal("Ensure: want an error for an unwritable package directory, got nil")
+	}
+
+	res, err := Require()
+	if err == nil {
+		t.Fatal("Require: want an error for an unwritable package directory, got nil")
+	}
+	// The directory, or the reader cannot act on it.
+	if !strings.Contains(err.Error(), dir) {
+		t.Errorf("Require error does not name the package directory %s: %v", dir, err)
+	}
+	// And the stale copy is still there: Require refuses, it does not delete
+	// somebody else's files to get its way.
+	if body, readErr := os.ReadFile(filepath.Join(dir, "lib.typ")); readErr != nil || !strings.Contains(string(body), "Stale Face") {
+		t.Errorf("Require disturbed the installed package: %q, %v", string(body), readErr)
+	}
+	if res.State == StateCurrent {
+		t.Errorf("Require reported state %q for a package it could not write", res.State)
+	}
+}
+
+// TestRequireSucceedsOnAnOrdinaryRun keeps the refusal honest: a guard that
+// failed always would pass the spec above and brick every compile.
+func TestRequireSucceedsOnAnOrdinaryRun(t *testing.T) {
+	t.Setenv("TYPST_PACKAGE_PATH", t.TempDir())
+
+	first, err := Require()
+	if err != nil {
+		t.Fatalf("Require on an empty package root: %v", err)
+	}
+	if !first.Wrote {
+		t.Errorf("Require: want the first run to install, got wrote=%v state=%q", first.Wrote, first.State)
+	}
+	second, err := Require()
+	if err != nil {
+		t.Fatalf("Require on an already-current package: %v", err)
+	}
+	if second.State != StateCurrent || second.Wrote {
+		t.Errorf("Require: want the second run current and silent, got state=%q wrote=%v", second.State, second.Wrote)
+	}
+}
