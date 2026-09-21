@@ -430,23 +430,39 @@ See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for full details.
 
 ## Fonts
 
-Every chain in the bundled template leads with a face that is present wherever
-`typst` is, so the default renders the same document on a stock machine as on a
-fully-equipped one:
+Every chain in the bundled template cascades: the faces a stock OS install
+already provides first, then the open-source floor, which resolves everywhere.
+A house template that owns commercial licences puts those in front, making the
+full rule **commercial → system → open source** — best available typography on a
+well-equipped machine, a professional-looking fallback on an ordinary one, a
+guaranteed resolution everywhere. The generic template ships no commercial
+names, so its first tier is simply absent.
 
-| Role | Preferred | Fallbacks |
-|------|-----------|-----------|
-| `body-font` | Libertinus Serif | Georgia / Times New Roman |
-| `heading-font` | Source Sans 3 | Arial / Helvetica |
-| `title-font` | Source Sans 3 | Arial / Helvetica |
-| `mono-font` | DejaVu Sans Mono | Courier New |
+| Role | System (macOS / Windows / both) | Open source |
+|------|--------------------------------|-------------|
+| `body-font` | Palatino / Constantia / Georgia, Times New Roman | Libertinus Serif |
+| `heading-font` | Helvetica Neue / Segoe UI / Arial | Source Sans 3 |
+| `title-font` | Helvetica Neue / Segoe UI / Arial | Source Sans 3 |
+| `mono-font` | Menlo / Consolas / Courier New | DejaVu Sans Mono |
 
 Libertinus Serif and DejaVu Sans Mono are two of the four families typst embeds
 (MEASURED, `typst fonts --ignore-system-fonts`, typst 0.15.1: Libertinus Serif,
 New Computer Modern, NCM Math and DejaVu Sans Mono), so the serif and monospace
-roles are satisfied on every machine. There is no embedded proportional sans at
-all, which is why the two sans roles lead with Source Sans 3 — and why mdtypst
+chains terminate on every machine. There is no embedded proportional sans at
+all, which is why the sans chains terminate in Source Sans 3 — and why mdtypst
 bundles it.
+
+**The system tier is stock-OS, not Office.** DOCUMENTED per family: Microsoft
+Learn *Font List Windows 11* (updated 2022-06-16) and *Font List Windows 10*
+(updated 2024-03-18), main shipped tables; Apple HT211240 *Fonts included with
+macOS Big Sur* (published 2023-08-04), "installed and enabled automatically"
+section, still listed in Apple 122869 *Fonts included with macOS Tahoe*
+(published 2025-09-15). Microsoft Office adds nothing typst can use: on macOS,
+Office 2016 and later keep their fonts inside the application bundle, which
+typst never scans, and on Windows no Microsoft document says Office installs its
+exclusive families (Garamond, Book Antiqua, Gill Sans MT, Aptos) where a
+non-Office process would see them. Those families are deliberately absent — an
+entry that does not resolve makes a chain look deeper than it is.
 
 `mdtypst check` reports which family each role actually resolved to, and where
 in the chain it sits. It reads the chain out of whichever template it is given,
@@ -470,15 +486,21 @@ on macOS) — and passes `--font-path` on every `compile`, `watch`, `preview` an
 
 `--font-path` *adds* a directory, so a system copy of the same family is still
 found and nothing you already had stops working. If the directory cannot be
-written, mdtypst says so and carries on: the sans roles fall through to Arial or
-Helvetica, exactly as they did before the fonts were bundled.
+written, mdtypst says so and carries on: the sans roles resolve from the system
+tier above it — Helvetica Neue, Segoe UI or Arial — and refuse only on a machine
+that has none of those either.
 
-Source Sans 3 rather than the system sans for a second reason: typst does not
-synthesize small caps, so a face without `smcp` renders `smallcaps()` as
-ordinary tracked-out lowercase, silently. The template sets six things in small
-caps, including the cover title. MEASURED (typst 0.15.1, `measure()` with and
-without `features: ("smcp",)`): Source Sans 3 Semibold changes set width, so it
-carries real small caps.
+### The system tier costs the small caps, and that is the trade
+
+typst does not synthesize small caps, so a face without `smcp` renders
+`smallcaps()` as ordinary tracked-out lowercase, silently. The template sets six
+things in small caps, including the cover title. MEASURED (typst 0.15.1,
+`measure()` with and without `features: ("smcp",)`): Source Sans 3 Semibold
+changes set width, so it carries real small caps — and it now sits BELOW
+Helvetica Neue, Segoe UI and Arial, none of which is known to. So on a machine
+with a stock OS sans, a small-capped heading renders as tracked-out lowercase.
+Putting Source Sans 3 back on top would instead hand the open-source tier to
+every machine that has Office, which is the trade the cascade declines.
 
 ### Emphasis inside a heading loses its small caps on Source Sans 3
 

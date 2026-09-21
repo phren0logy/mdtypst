@@ -35,40 +35,72 @@
 #let footer-tracking = 0.03em
 #let signature-line-thickness = 0.4pt
 
-// ---- Fonts (primary first, then fallbacks) ----
+// ---- Fonts: one cascade, two tiers here, three in a house template ----
 //
-// Every chain leads with a face that is present wherever `typst` is, so the
-// default template renders the same document on a stock machine as on a
-// fully-equipped one. That is the whole design rule here: a default that
-// resolves to nothing on most machines is not a default.
+// Every chain runs system/stock-OS first, then the open-source floor. A house
+// template that owns commercial licences puts its own families in front, which
+// makes the full rule commercial -> system -> open source: best available
+// typography on a well-equipped machine, a professional-looking fallback on an
+// ordinary one, a guaranteed resolution everywhere. The generic template ships
+// no commercial names, so its first tier is simply absent.
+//
+// This replaces 0.3.0's rule, "every chain leads with a face that is present
+// wherever typst is". That rule is right about the END of a chain and wrong
+// about its start: leading with the open-source floor hands it to the machines
+// that had something better, which is nearly every professional machine. The
+// floor is still there — it is just last, where it belongs.
+//
+// The tier-2 names are RESEARCHED rather than assumed, and the finding that
+// shaped them is that Microsoft Office contributes nothing typst can use. On
+// macOS, Office 2016 and later keep their fonts inside the application bundle;
+// typst discovers fonts from the system directories and `--font-path` only, so
+// it never sees them. On Windows, no Microsoft document states that Office
+// installs its exclusive families (Garamond, Book Antiqua, Gill Sans MT, Aptos)
+// into %SYSTEMROOT%\Fonts where a non-Office process would. So tier 2 is
+// stock-OS, one macOS face and one Windows face per role, then the two faces
+// both platforms carry:
+//
+//   serif  Palatino (macOS), Constantia (Windows), Georgia, Times New Roman
+//   sans   Helvetica Neue (macOS), Segoe UI (Windows), Arial
+//   mono   Menlo (macOS), Consolas (Windows), Courier New
+//
+// DOCUMENTED, per family: Microsoft Learn "Font List Windows 11" (updated
+// 2022-06-16) and "Font List Windows 10" (updated 2024-03-18), main shipped
+// tables; Apple HT211240 "Fonts included with macOS Big Sur" (published
+// 2023-08-04), "installed and enabled automatically" section, still listed in
+// Apple 122869 "Fonts included with macOS Tahoe" (published 2025-09-15). A
+// family that could not be established from one of those is deliberately absent
+// rather than forgotten: an entry that does not resolve makes a chain look
+// deeper than it is.
 //
 // MEASURED (typst 0.15.1 (9dfd3a08), `typst fonts --ignore-system-fonts`):
 // typst embeds Libertinus Serif, New Computer Modern, NCM Math and DejaVu Sans
 // Mono — a serif, a serif, a math face and a monospace, and NO proportional
-// sans at all. So the serif and monospace roles can lead with an embedded face
-// and are satisfied everywhere; the two sans roles cannot, and lead with
-// Source Sans 3 instead. mdtypst bundles Source Sans 3 under `fonts/` (OFL 1.1)
-// so that the one family a user may have to install travels with the repo.
+// sans at all. So the serif and monospace chains end in a face typst always
+// has, and the sans chains end in Source Sans 3, which mdtypst bundles under
+// `fonts/` (OFL 1.1) and installs where typst looks (internal/fontcache).
 //
-// Source Sans 3 rather than the system sans for a second reason: typst does not
-// synthesize small caps, so a face without `smcp` renders `smallcaps()` as
-// ordinary tracked-out lowercase, silently. This template sets six things in
-// small caps, including the cover title. MEASURED, same typst, via `measure()`
-// with and without `features: ("smcp",)`: Source Sans 3 Semibold changes set
-// width (97.50pt -> 100.52pt) and so carries real small caps; Arial and
-// Helvetica are not on this machine to measure and are named only as fallbacks.
+// KNOWN CONSEQUENCE. typst does not synthesize small caps, so a face without
+// `smcp` renders `smallcaps()` as ordinary tracked-out lowercase, silently.
+// MEASURED, same typst, via `measure()` with and without `features: ("smcp",)`:
+// Source Sans 3 Semibold changes set width (97.50pt -> 100.52pt) and so carries
+// real small caps. None of Helvetica Neue, Segoe UI or Arial is known to, and
+// they now sit ABOVE it — so on a machine with a stock OS sans, a small-capped
+// heading renders as tracked-out lowercase. That is what the cascade order
+// costs, and the alternative costs every such machine its own typography.
 //
 // KNOWN LIMITATION. Source Sans 3's Italic and Semibold Italic have no `smcp`
 // at all — the tag is absent from GSUB. A markdown heading containing emphasis
 // therefore renders that one word as ordinary italic lowercase inside a line of
-// small caps. Nothing else in this template touches sans italic.
-#let body-font = ("Libertinus Serif", "Georgia", "Times New Roman")
-#let heading-font = ("Source Sans 3", "Arial", "Helvetica")
+// small caps, whenever the sans chain has reached Source Sans 3. Nothing else
+// in this template touches sans italic.
+#let body-font = ("Palatino", "Constantia", "Georgia", "Times New Roman", "Libertinus Serif")
+#let heading-font = ("Helvetica Neue", "Segoe UI", "Arial", "Source Sans 3")
 // Same chain as the headings: the cover title differs by size and tracking, not
 // by family. It stays a separate binding because a template that wants a
 // display face for the title should have one place to put it.
-#let title-font = ("Source Sans 3", "Arial", "Helvetica")
-#let mono-font = ("DejaVu Sans Mono", "Courier New")
+#let title-font = ("Helvetica Neue", "Segoe UI", "Arial", "Source Sans 3")
+#let mono-font = ("Menlo", "Consolas", "Courier New", "DejaVu Sans Mono")
 
 // ---- Signature block ----
 #let signature-block(name: "", credentials: (), closing: "Sincerely,", signature-space: 0.6in) = {
