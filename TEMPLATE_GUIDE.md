@@ -106,6 +106,12 @@ footer is silent unless a document asks for one; `signature-block`'s closing
 defaults to `Sincerely,` and `appendix`'s title to `Appendix`. A document or a
 custom template can observe every one of those.
 
+**Package version 0.4.0 is the font cascade.** Every chain now runs
+system/stock-OS first and the open-source floor last, where 0.3.0 led with the
+floor. A document renders in a different typeface on any machine that has a
+stock OS serif or sans, which is what makes it a minor bump. See the Fonts
+section of the README for the per-family provenance.
+
 ## The bundled package on disk
 
 The bundled default template is installed as `@local/mdtypst:<version>` on first
@@ -422,11 +428,12 @@ mdtypst watch report.md report.pdf
 - Run `mdtypst check` to see which fonts are missing, or `mdtypst check -t <your-template>` to
   ask the same question about your own template — the chains are read out of whichever template
   you name, so a house template is checked against its own.
-- The bundled template's serif and monospace roles lead with faces typst embeds, so they resolve
-  everywhere. Its two sans roles lead with Source Sans 3, which ships in `fonts/source-sans-3/`
-  (OFL 1.1); point `TYPST_FONT_PATHS` at that directory or install it.
-- Fallbacks (Georgia / Arial / Helvetica / Courier New) are used automatically, and **a missing
-  font never fails a compile.**
+- The bundled template's chains cascade system/stock-OS first, then open source. The serif and
+  monospace chains END in a face typst embeds, so they resolve everywhere; the sans chains end in
+  Source Sans 3, which ships in `fonts/source-sans-3/` (OFL 1.1) and which mdtypst installs where
+  typst looks. Point `TYPST_FONT_PATHS` at that directory if you want it elsewhere.
+- Falling through to a lower tier is automatic and normal, and **a missing font never fails a
+  compile.**
 
 ### cmarker not available
 

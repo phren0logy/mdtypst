@@ -21,7 +21,12 @@ import (
 // silent unless a document asks for one, and signature-block/appendix carry
 // generic defaults. A document or custom template can observe every one of
 // those, which is what makes it a minor bump rather than a patch.
-const Version = "0.3.0"
+//
+// 0.4.0 is the font cascade: every chain now runs system/stock-OS first and the
+// open-source floor last, where 0.3.0 led with the floor. A document renders in
+// a different typeface on any machine that has a stock OS sans or serif, which
+// is observable and so a minor bump rather than a patch.
+const Version = "0.4.0"
 
 type Ref struct {
 	Import string // Typst import path for the driver's #import
