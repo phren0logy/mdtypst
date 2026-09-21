@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/phren0logy/mdtypst/internal/driver"
+	"github.com/phren0logy/mdtypst/internal/pkgcache"
 	"github.com/phren0logy/mdtypst/internal/typstcli"
 	"github.com/spf13/cobra"
 )
@@ -36,6 +37,13 @@ Flags after -- are passed to tinymist, e.g.:
 			}
 			if !typstcli.TinymistAvailable() {
 				return fmt.Errorf("tinymist not found in PATH — install it to use preview (https://github.com/Myriad-Dreamin/tinymist)")
+			}
+			// The driver this is about to write imports signature-block and
+			// appendix from the bundled package, so a compile under a package
+			// this build did not install is a document this build cannot
+			// account for. main() has already tried; Require says so out loud.
+			if _, err := pkgcache.Require(); err != nil {
+				return err
 			}
 			ref, err := resolveTemplate(tmpl, md)
 			if err != nil {

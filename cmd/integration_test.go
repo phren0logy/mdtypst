@@ -97,8 +97,15 @@ func TestCompileCustomTemplateProducesPDF(t *testing.T) {
 // installed copy carries the pre-rename appendix() — appendix(subtitle: ...) —
 // while the driver this binary generates passes title:, which is the exact
 // shape that produced "unexpected argument: title" against a version directory
-// that was present and correctly named. The compile must fail before the
-// refresh and succeed after it.
+// that was present and correctly named.
+//
+// It used to assert that the compile FAILED, and that a separate Ensure() was
+// needed before a second attempt succeeded. That is no longer the behaviour and
+// the change is the point of LCA-1793: `compile` now calls pkgcache.Require, so
+// the first compile repairs the package and produces the PDF. The assertion
+// that carries the regression is the last one — the installed lib.typ is the
+// bundled one afterwards — because a build that had quietly stopped refreshing
+// would still produce a PDF here, just the wrong one.
 func TestCompileRefreshesStaleTemplatePackage(t *testing.T) {
 	requireTypst(t)
 	pkgRoot := t.TempDir()
@@ -136,27 +143,36 @@ func TestCompileRefreshesStaleTemplatePackage(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "doc.pdf")
 
-	c := NewRoot()
-	c.SetArgs([]string{"compile", md, out})
-	if err := c.Execute(); err == nil {
-		t.Fatal("compile against the stale template package succeeded; the fixture no longer reproduces the defect")
+	// Sanity: the fixture really is the shape that used to fail. If this stops
+	// being true the test below would pass on a package that needed no repair.
+	if !strings.Contains(stale, "subtitle: \"Sources of Information\"") {
+		t.Fatal("the stale fixture no longer carries the pre-rename appendix signature")
 	}
 
-	res, err := pkgcache.Ensure()
+	c := NewRoot()
+	c.SetArgs([]string{"compile", md, out})
+	if err := c.Execute(); err != nil {
+		t.Fatalf("compile did not repair the stale template package: %v", err)
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("expected a non-empty PDF from the repairing compile: %v", err)
+	}
+
+	// The repair, not merely the PDF: a compile that had somehow resolved the
+	// document against the stale appendix() would also have written a file.
+	after, err := os.ReadFile(lib)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.State != pkgcache.StateStale || !res.Wrote {
-		t.Fatalf("Ensure did not refresh the stale package: state=%q wrote=%v", res.State, res.Wrote)
+	if string(after) != string(fresh) {
+		t.Error("the installed lib.typ was not restored to the bundled one by the compile")
 	}
-
-	c = NewRoot()
-	c.SetArgs([]string{"compile", md, out})
-	if err := c.Execute(); err != nil {
-		t.Fatalf("compile after refresh failed: %v", err)
+	res, err := pkgcache.Inspect()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
-		t.Fatalf("expected non-empty PDF after refresh: %v", err)
+	if res.State != pkgcache.StateCurrent {
+		t.Errorf("after the compile the package is %q, want %q", res.State, pkgcache.StateCurrent)
 	}
 }
 

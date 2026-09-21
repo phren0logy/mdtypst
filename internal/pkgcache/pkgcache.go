@@ -222,6 +222,43 @@ func Ensure() (Result, error) {
 	return res, nil
 }
 
+// Require is Ensure for a command that is about to COMPILE something: it
+// returns an error when the installed package is not, after the attempt, the
+// one this binary carries.
+//
+// Ensure's failure is survivable and Require's is not, and the difference is
+// what the caller is about to do with the package. `mdtypst --version` and
+// `mdtypst --help` do not need it installed, so main() warns and carries on. A
+// compile does: the generated driver imports `signature-block` and `appendix`
+// from it, so the document is partly typeset by whatever is in that directory.
+//
+// MEASURED 2026-09-20 (Linux, this package's own version directory made
+// read-only with its lib.typ edited to name a different body font): before this
+// existed, `mdtypst compile probe.md probe.pdf` printed
+// `✗ template package: open …: permission denied` on stderr, PRODUCED THE PDF,
+// and exited 0. A warning on a stream nobody reads, attached to a document
+// somebody signs, is not a refusal. The most likely cause is an unwritable
+// package directory — a shared machine, a restrictive umask, or a directory
+// some other tool created — and in every one of those the installed template is
+// some other build's.
+func Require() (Result, error) {
+	res, err := Ensure()
+	if err != nil {
+		return res, fmt.Errorf("the @local/mdtypst template package at %s is not the one this mdtypst carries, and could not be replaced: %w\n\nThe generated driver imports signature-block and appendix from that package, so compiling now would typeset part of the document with a template this build does not ship. Make the directory writable, or delete it so it can be reinstalled", res.Dir, err)
+	}
+	// Belt and braces: a write that reported success but left the directory
+	// disagreeing with the bundle is a state no caller should compile under,
+	// and re-reading it costs one hash of a few kilobytes.
+	after, err := Inspect()
+	if err != nil {
+		return res, fmt.Errorf("the @local/mdtypst template package at %s could not be re-read after installing it: %w; refusing to compile against it", res.Dir, err)
+	}
+	if after.State != StateCurrent {
+		return res, fmt.Errorf("the @local/mdtypst template package at %s is %s after installing it; refusing to compile against it", res.Dir, after.State)
+	}
+	return res, nil
+}
+
 func install(target string, files map[string][]byte) error {
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return err
