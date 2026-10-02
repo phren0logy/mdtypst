@@ -62,8 +62,16 @@ const FontPathsEnv = "TYPST_FONT_PATHS"
 // run without the flag, still counted it as present.
 //
 // Order is stable: the variable's entries first, in the order given, then the
-// bundled directory, so a caller's own copy of a family sits ahead of the
-// bundled one. An unset or empty variable contributes nothing, and the bundled
+// bundled directory, so among --font-path directories a caller's own copy of a
+// family sits ahead of the bundled one. That is ALL the order decides. typst
+// discovers system fonts first, then its embedded fonts, then --font-path
+// directories, and keeps the first face it found when two tie (SOURCE, typst
+// v0.15.1 `crates/typst-cli/src/fonts.rs`, `discover_fonts`, and
+// `crates/typst-library/src/text/font/book.rs`), so a system-installed copy
+// of a family wins outright, and typst's embedded DejaVu Sans Mono and
+// Libertinus Serif beat a copy of either on any --font-path (MEASURED by
+// review of phren0logy/mdtypst#13, 2026-10-01, typst 0.15.1 (9dfd3a08)).
+// An unset or empty variable contributes nothing, and the bundled
 // directory is omitted when its fonts are not installed, so a user whose data
 // directory could not be written never gets a flag pointing at nothing.
 func fontPathArgs() []string {
