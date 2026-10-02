@@ -262,6 +262,7 @@ All frontmatter keys use **kebab-case**:
 | `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
 | `appendix-title` | string | Heading for the appendix. Default `Appendix` |
+| `appendix-font` | string / list | Family, or fallback list, for the appendix file list. Default: the bundled `mono-font` chain |
 
 Path values are relative to the `.md` file.
 

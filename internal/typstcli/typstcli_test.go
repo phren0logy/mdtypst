@@ -1,6 +1,7 @@
 package typstcli
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -131,6 +132,42 @@ func TestFontPathReachesEveryInvocation(t *testing.T) {
 // ...and nothing is emitted when there is no bundled directory to name, so a
 // machine whose data directory could not be written gets exactly the argument
 // list it got before the fonts were bundled.
+// TYPST_FONT_PATHS is forwarded, because the --font-path flag replaces it.
+//
+// typst reads the variable only as the default for --font-path, so the moment
+// the bundled directory is passed as a flag, every directory a caller put on the
+// variable stops reaching the compile (MEASURED, typst 0.15.1 (9dfd3a08)). The
+// caller's own `typst fonts`, run without the flag, still lists those fonts, so
+// a check upstream of mdtypst says "present" while the compile substitutes.
+//
+// The mutation this pins: drop the env entries from FontPathArgs, and the
+// env-bearing cases go red.
+func TestFontPathArgsForwardsTypstFontPathsAheadOfTheBundledDirectory(t *testing.T) {
+	sep := string(os.PathListSeparator)
+	cases := []struct {
+		name, env, bundled string
+		want               []string
+	}{
+		{"env entries in order, then bundled", "/a" + sep + "/b", "/data/fonts",
+			[]string{"--font-path", "/a", "--font-path", "/b", "--font-path", "/data/fonts"}},
+		{"env only, no bundled install", "/a", "",
+			[]string{"--font-path", "/a"}},
+		{"unset env changes nothing", "", "/data/fonts",
+			[]string{"--font-path", "/data/fonts"}},
+		{"empty entries are dropped", sep + "/a" + sep + sep, "/data/fonts",
+			[]string{"--font-path", "/a", "--font-path", "/data/fonts"}},
+		{"a directory named twice is emitted once, first position", "/data/fonts" + sep + "/a" + sep + "/a/", "/data/fonts",
+			[]string{"--font-path", "/data/fonts", "--font-path", "/a"}},
+		{"nothing at all", "", "", nil},
+	}
+	for _, c := range cases {
+		got := FontPathArgs(c.env, c.bundled)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: FontPathArgs(%q, %q) = %v\nwant %v", c.name, c.env, c.bundled, got, c.want)
+		}
+	}
+}
+
 func TestNoFontPathEmitsNoFlag(t *testing.T) {
 	got := CompileArgs("/docs", "/d.typ", "", "r.md", nil, nil)
 	if slices.Contains(got, "--font-path") {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -35,31 +36,78 @@ func inputArgs(values map[string]string) []string {
 	return a
 }
 
-// fontPathArgs renders the bundled-font directory as a typst --font-path flag.
+// FontPathsEnv is typst's own variable for extra font directories, read by
+// `typst` and `tinymist` alike (DOCUMENTED: `typst compile --help`, typst
+// 0.15.1 (9dfd3a08), `--font-path <DIR>` "[env: TYPST_FONT_PATHS=]").
+const FontPathsEnv = "TYPST_FONT_PATHS"
+
+// fontPathArgs renders every font directory a typst invocation must see as
+// --font-path flags: each directory named in TYPST_FONT_PATHS, then the bundled
+// font directory.
 //
-// **Every typst invocation gets the same one, `fonts` included.** They have to
+// **Every typst invocation gets the same list, `fonts` included.** They have to
 // agree: `Fonts()` is what the role preflight and the --strict-fonts floor read,
 // so a compile that can see Source Sans 3 while `typst fonts` cannot would make
 // the gate report a role missing from a document that rendered it correctly —
 // and the reverse, which is worse. This is the same property
 // `apps/web/cli/lib/report-fonts.ts` relies on from the other side.
 //
-// --font-path ADDS a directory (DOCUMENTED: `typst compile --help`, typst
-// 0.15.1 (9dfd3a08), "Adds additional directories that are recursively searched
-// for fonts"), so an installed system copy of the same family is still found
-// and nothing a user already had stops working.
+// **TYPST_FONT_PATHS has to be forwarded, because a --font-path flag REPLACES
+// it.** typst reads the variable only as the default for --font-path, so once
+// any flag is given the variable is ignored. MEASURED, typst 0.15.1
+// (9dfd3a08): `TYPST_FONT_PATHS=A typst fonts --ignore-system-fonts
+// --font-path B` does not list the font in A. Emitting only the bundled
+// directory therefore made every directory a caller had put on the variable
+// invisible to the compile, at exit 0 — while the caller's own `typst fonts`,
+// run without the flag, still counted it as present.
 //
-// Empty when the bundled fonts are not installed, so a user whose data
-// directory could not be written gets the pre-existing behaviour rather than a
-// flag pointing at nothing. MEASURED, same typst: a --font-path naming a
-// missing directory is accepted and ignored, so this guard is belt-and-braces
-// rather than load-bearing — but a future typst that rejected it would
-// otherwise break every command at once.
+// Order is stable: the variable's entries first, in the order given, then the
+// bundled directory, so among --font-path directories a caller's own copy of a
+// family sits ahead of the bundled one. That is ALL the order decides. typst
+// discovers system fonts first, then its embedded fonts, then --font-path
+// directories, and keeps the first face it found when two tie (SOURCE, typst
+// v0.15.1 `crates/typst-cli/src/fonts.rs`, `discover_fonts`, and
+// `crates/typst-library/src/text/font/book.rs`), so a system-installed copy
+// of a family wins outright, and typst's embedded DejaVu Sans Mono and
+// Libertinus Serif beat a copy of either on any --font-path (MEASURED by
+// review of phren0logy/mdtypst#13, 2026-10-01, typst 0.15.1 (9dfd3a08)).
+// An unset or empty variable contributes nothing, and the bundled
+// directory is omitted when its fonts are not installed, so a user whose data
+// directory could not be written never gets a flag pointing at nothing.
 func fontPathArgs() []string {
-	if !fontcache.Installed() {
-		return nil
+	bundled := ""
+	if fontcache.Installed() {
+		bundled = fontcache.Dir()
 	}
-	return []string{"--font-path", fontcache.Dir()}
+	return FontPathArgs(os.Getenv(FontPathsEnv), bundled)
+}
+
+// FontPathArgs is fontPathArgs with its two inputs passed in: env is the raw
+// TYPST_FONT_PATHS value (os.PathListSeparator-separated) and bundled is the
+// installed bundled-font directory, or "" when there is none. Empty entries are
+// dropped and a directory named twice is emitted once, at its first position.
+func FontPathArgs(env, bundled string) []string {
+	var dirs []string
+	if env != "" {
+		dirs = append(dirs, filepath.SplitList(env)...)
+	}
+	if bundled != "" {
+		dirs = append(dirs, bundled)
+	}
+	var a []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		key := filepath.Clean(d)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		a = append(a, "--font-path", d)
+	}
+	return a
 }
 
 func CompileArgs(root, driver, out, mdfile string, values map[string]string, fontPath []string) []string {

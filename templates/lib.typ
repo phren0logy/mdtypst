@@ -176,7 +176,14 @@
 // generic one. The heading carries a slugified label so a Markdown
 // cross-reference, [Appendix A: ...](#appendix-a-...), resolves to it — the
 // heading is emitted here rather than by cmarker, so cmarker cannot label it.
-#let appendix(file-content, title: "Appendix", source: none) = {
+//
+// font: the family, or fallback list of families, the file list is set in. Set
+// from the document's `appendix-font` frontmatter key when present. The default
+// is this package's `mono-font` chain. It is a parameter because the driver
+// imports this helper from the bundled package whatever template is in play, so
+// a house template's own monospace chain can never reach the file list; only a
+// frontmatter key can.
+#let appendix(file-content, title: "Appendix", source: none, font: mono-font) = {
   let subtitle = title
   if type(file-content) != str or file-content.trim() == "" {
     heading(level: 1)[#subtitle]
@@ -198,7 +205,7 @@
       pagebreak()
       [#heading(level: 1)[#subtitle] #label(_slugify(subtitle))]
       columns(3, gutter: 1em)[
-        #set text(font: mono-font, size: 8pt)
+        #set text(font: font, size: 8pt)
         #set list(indent: 1em)
         #for filename in file-lines {
           list[#insert-break-hints(filename)]

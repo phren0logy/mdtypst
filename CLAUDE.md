@@ -372,6 +372,7 @@ YAML frontmatter, **kebab-case** keys:
 | `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
 | `appendix-title` | string | Heading for the appendix. Default `Appendix` |
+| `appendix-font` | string / list | Family, or fallback list, for the appendix file list. Default: the bundled `mono-font` chain |
 | `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value), `required` (bool, default `false` — must resolve to a non-empty value). Consumed by the CLI, never passed to the template. |
 
 Unknown keys are absorbed by the template's `..rest` sink and ignored.
@@ -511,7 +512,9 @@ The bundled package's version is independent of the binary's release tag. Bump i
 17. **The bundled fonts are embedded and installed, not merely committed.** `internal/fontcache`
     writes them to `pkgcache.DataDir()/mdtypst/fonts` on startup and `typstcli` passes
     `--font-path` on compile, watch, preview AND `typst fonts`. Before this, two of four roles in
-    the DEFAULT template resolved to nothing while the files sat in the binary
+    the DEFAULT template resolved to nothing while the files sat in the binary. A `--font-path` flag
+    REPLACES `TYPST_FONT_PATHS` in typst, so `typstcli.FontPathArgs` forwards every directory in that
+    variable as its own flag, ahead of the bundled one (`TestAFontOnTypstFontPathsReachesTheCompile`)
 
 ### Testing Checklist
 
