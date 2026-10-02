@@ -26,7 +26,11 @@ import (
 // open-source floor last, where 0.3.0 led with the floor. A document renders in
 // a different typeface on any machine that has a stock OS sans or serif, which
 // is observable and so a minor bump rather than a patch.
-const Version = "0.4.0"
+//
+// 0.5.0 adds `font:` to appendix(), fed by the `appendix-font` frontmatter key.
+// The default is unchanged, but a driver from this build passes an argument an
+// older installed package would reject, so it is a minor bump.
+const Version = "0.5.0"
 
 type Ref struct {
 	Import string // Typst import path for the driver's #import

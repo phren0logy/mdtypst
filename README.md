@@ -228,6 +228,7 @@ Your Markdown content here…
 | `show-author` | bool | Show the Author row on the cover. Default `true`. `false` hides it while `author` still sets PDF metadata and the running header |
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
 | `appendix-title` | string | Heading for the appendix. Default `Appendix` |
+| `appendix-font` | string / list | Family, or fallback list, for the appendix file list. Default: the bundled `mono-font` chain |
 | `vars` | list | Fillable template variables (see [Template variables](#template-variables) below) |
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.
@@ -485,7 +486,10 @@ on macOS) — and passes `--font-path` on every `compile`, `watch`, `preview` an
 `typst fonts` invocation. Set `MDTYPST_FONT_DIR` to put them somewhere else.
 
 `--font-path` *adds* a directory, so a system copy of the same family is still
-found and nothing you already had stops working. If the directory cannot be
+found and nothing you already had stops working. `TYPST_FONT_PATHS` is
+honoured too: typst reads that variable only when no `--font-path` flag is
+given, so mdtypst forwards each directory in it as its own `--font-path`, in
+order, ahead of the bundled directory. If the directory cannot be
 written, mdtypst says so and carries on: the sans roles resolve from the system
 tier above it — Helvetica Neue, Segoe UI or Arial — and refuse only on a machine
 that has none of those either.

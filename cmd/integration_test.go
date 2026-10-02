@@ -120,8 +120,8 @@ func TestCompileRefreshesStaleTemplatePackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	stale := strings.Replace(string(fresh),
-		`#let appendix(file-content, title: "Appendix", source: none)`,
-		`#let appendix(file-content, subtitle: "Sources of Information", source: none)`, 1)
+		`#let appendix(file-content, title: "Appendix", source: none, font: mono-font)`,
+		`#let appendix(file-content, subtitle: "Sources of Information", source: none, font: mono-font)`, 1)
 	if stale == string(fresh) {
 		t.Fatal("could not build a stale lib.typ: the appendix signature this test edits has moved; update the replacement above")
 	}

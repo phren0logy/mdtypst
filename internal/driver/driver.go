@@ -97,12 +97,14 @@ var tmpl = template.Must(template.New("driver").Parse(
 #body
 
 #if "signature" in meta { signature-block(..meta.at("signature")) }
-// appendix-title is optional: when absent, appendix() supplies its own default.
+// appendix-title and appendix-font are optional: when absent, appendix()
+// supplies its own defaults.
 #if "appendix" in meta {
   appendix(
     read(meta.at("appendix")),
     source: meta.at("appendix"),
     ..if "appendix-title" in meta { (title: meta.at("appendix-title")) } else { (:) },
+    ..if "appendix-font" in meta { (font: meta.at("appendix-font")) } else { (:) },
   )
 }
 // bibliography-style is optional and defaults to the previous hardcoded value,

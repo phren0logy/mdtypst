@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	bundledfonts "github.com/phren0logy/mdtypst/fonts"
 	"github.com/phren0logy/mdtypst/internal/fontcache"
 	"github.com/phren0logy/mdtypst/internal/fonts"
 	"github.com/phren0logy/mdtypst/internal/pkgcache"
@@ -162,6 +164,56 @@ func TestAUserTemplateNeedOnlyExportTemplate(t *testing.T) {
 	}
 }
 
+// `appendix-font` reaches the file list, and its absence leaves the default.
+//
+// The driver imports appendix() from the bundled package whatever template is
+// in play, so a house template's own monospace chain can never set the file
+// list; the frontmatter key is the only way in. The family named here exists on
+// no machine, so typst's "unknown font family" warning for it is proof the key
+// reached `set text(font: …)` inside the helper — and its absence from the
+// keyless compile is proof the default did not change underneath.
+//
+// The mutation this pins: drop the appendix-font line from the driver, and the
+// first compile stops naming the family.
+func TestAppendixFontFromFrontmatterReachesTheFileList(t *testing.T) {
+	requireTypst(t)
+	const family = "Mdtypst Appendix Probe"
+	for _, withKey := range []bool{true, false} {
+		t.Run(map[bool]string{true: "with appendix-font", false: "without"}[withKey], func(t *testing.T) {
+			md, out := fixture(t)
+			dir := filepath.Dir(md)
+			if err := os.WriteFile(filepath.Join(dir, "sources.txt"), []byte("record-one.pdf\nrecord-two.pdf\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			front := "---\ntitle: \"Appendix font\"\nappendix: \"sources.txt\"\n"
+			if withKey {
+				front += "appendix-font: \"" + family + "\"\n"
+			}
+			if err := os.WriteFile(md, []byte(front+"---\n\n# Heading\n\nBody text.\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stderr, err := runCompile(t, md, out)
+			if err != nil {
+				t.Fatalf("compile failed: %v\n%s", err, stderr)
+			}
+			named := strings.Contains(strings.ToLower(stderr), strings.ToLower(family))
+			if withKey && !named {
+				t.Errorf("appendix-font: %q did not reach the appendix file list: typst never looked for it.\nstderr:\n%s", family, stderr)
+			}
+			if !withKey && named {
+				t.Errorf("without appendix-font the file list asked for %q: the default changed.\nstderr:\n%s", family, stderr)
+			}
+		})
+	}
+	lib, err := os.ReadFile(filepath.Join("..", "templates", "lib.typ"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(lib), "source: none, font: mono-font) = {") {
+		t.Error("appendix()'s font default is no longer mono-font: a document that does not set appendix-font would render its file list in a different face")
+	}
+}
+
 // The other half of the same ABI: the three spellings of a template spec that
 // `-t`, frontmatter and the config file all feed into must keep resolving to
 // the same three shapes. A house template pointed at by frontmatter is the
@@ -239,6 +291,78 @@ func TestABundledFontIsVisibleToTypst(t *testing.T) {
 			"Both of the default template's sans roles lead with that family, so this is two of four roles resolving to nothing.\n"+
 			"typst listed %d families.", dir, len(installed))
 	}
+}
+
+// INVARIANT 3b: a font a caller puts on TYPST_FONT_PATHS still reaches the
+// compile once the bundled fonts are installed.
+//
+// typst reads TYPST_FONT_PATHS only as the default for --font-path, so the
+// bundled directory's flag used to REPLACE it: a family that lived only on the
+// variable was listed by the caller's own `typst fonts` and substituted in the
+// compile, at exit 0 (MEASURED, typst 0.15.1 (9dfd3a08)).
+//
+// The family here exists nowhere else: it is the bundled Source Sans 3 Regular
+// with its name-table family rewritten to "Fwdpath Probe" (same length, so no
+// offsets move; typst does not check table checksums — MEASURED, same typst,
+// `typst fonts` lists it). A system or bundled copy cannot satisfy it.
+//
+// The mutation this pins: drop the TYPST_FONT_PATHS entries from
+// typstcli.FontPathArgs, and both assertions go red.
+func TestAFontOnTypstFontPathsReachesTheCompile(t *testing.T) {
+	requireTypst(t)
+	t.Setenv(fontcache.DirEnv, filepath.Join(t.TempDir(), "bundled"))
+	if _, err := fontcache.Ensure(); err != nil {
+		t.Fatalf("could not install the bundled fonts: %v", err)
+	}
+	if !fontcache.Installed() {
+		t.Fatal("bundled fonts report not installed, so no --font-path is emitted and this test would pass without exercising the override")
+	}
+
+	const probe = "Fwdpath Probe"
+	src, err := bundledfonts.FS.ReadFile("source-sans-3/SourceSans3-Regular.otf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed := bytes.ReplaceAll(src, utf16be("Source Sans 3"), utf16be(probe))
+	renamed = bytes.ReplaceAll(renamed, []byte("Source Sans 3"), []byte(probe))
+	if bytes.Equal(renamed, src) {
+		t.Fatal("the family-name rewrite changed nothing; the fixture font is not what this test assumes")
+	}
+	extra := t.TempDir()
+	if err := os.WriteFile(filepath.Join(extra, "probe.otf"), renamed, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(typstcli.FontPathsEnv, extra)
+
+	installed, err := typstcli.Fonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(installed, probe) {
+		t.Errorf("typst fonts, as mdtypst runs it, does not list %q from TYPST_FONT_PATHS=%s (%d families listed)", probe, extra, len(installed))
+	}
+
+	md, out := fixture(t)
+	tpl := filepath.Join(filepath.Dir(md), "probe.typ")
+	source := "#let template(..rest, body) = {\n  set text(font: \"" + probe + "\", fallback: false)\n  body\n}\n"
+	if err := os.WriteFile(tpl, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := runCompile(t, md, out, "-t", tpl)
+	if err != nil {
+		t.Fatalf("compile failed: %v\n%s", err, stderr)
+	}
+	if strings.Contains(strings.ToLower(stderr), strings.ToLower(probe)) {
+		t.Errorf("the compile could not find %q, which is on TYPST_FONT_PATHS=%s: the --font-path flag replaced the variable.\nstderr:\n%s", probe, extra, stderr)
+	}
+}
+
+func utf16be(s string) []byte {
+	b := make([]byte, 0, 2*len(s))
+	for _, r := range s {
+		b = append(b, byte(r>>8), byte(r))
+	}
+	return b
 }
 
 // ...and the preflight agrees with the compile about it. The two read the same
