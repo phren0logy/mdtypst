@@ -124,6 +124,12 @@ There are two ways to see changes as you write.
 
 This works because the generated driver is self-contained: the markdown basename is baked in as a `sys.inputs` default, so any tool that can compile a `.typ` file (plain `typst compile`, `tinymist preview`, editor-integrated previews) can compile the driver with no `--input` configuration. An explicit `--input mdfile=...` still overrides it.
 
+#### Click-to-source: `--body-file`
+
+By default a click in the preview cannot lead back to your text: cmarker evaluates its generated Typst with `eval`, which gives everything it renders one source location, so tinymist reports every click as a position in cmarker's own `lib.typ`.
+
+`mdtypst preview report.md --body-file gen/body.typ` is an opt-in mode that fixes this. mdtypst writes cmarker's generated Typst for the body to `gen/body.typ` (inside the typst root), and the driver imports it instead of evaluating it. A click then reaches tinymist's control plane as an `editorScrollTo` event naming `gen/body.typ` and a row and column in it. The file is regenerated whenever the `.md` changes, with the same `{{var}}` and frontmatter handling; `<!--raw-typst ...-->` comments pass through verbatim, so a caller can place its own markers (e.g. `#metadata(N)<mdline>`) to map a body-file position back to a markdown line. The rendered pages are identical to the default mode (`TestBodyFileRenderMatchesEval`). typst must be on `PATH` as well as tinymist.
+
 #### Zed
 
 Install the **Typst** extension (which runs tinymist as its language server) and enable tinymist's background preview in `settings.json`:

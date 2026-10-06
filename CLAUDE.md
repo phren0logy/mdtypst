@@ -35,6 +35,10 @@ mdtypst preview document.md -- --open  # Pass flags through to tinymist
 ```
 Requires `tinymist` in PATH. Re-renders on every save of the `.md`.
 
+`mdtypst preview document.md --body-file gen/body.typ` (opt-in, for click-to-source): the
+driver imports the body from that file instead of `eval`-ing it, and mdtypst regenerates the
+file whenever the `.md` changes (`internal/previewbody`). See "Preview body-file mode" below.
+
 ### Init and Check
 ```bash
 mdtypst init report.md    # Scaffold a starter document + its driver (interactive on TTY)
@@ -572,7 +576,7 @@ The bundled package's version is independent of the binary's release tag. Bump i
 **Preview not working:**
 - `mdtypst preview` requires `tinymist` in PATH (`brew install tinymist` / `pacman -S tinymist`)
 - For editor-integrated previews (Zed background preview, VS Code Tinymist), open the `.<stem>.mdtypst.typ` driver file to target it — the driver compiles without `--input` because the markdown basename is embedded as the `sys.inputs` default
-- Preview re-renders on save of the `.md`; click-to-jump maps to the driver, not the Markdown (cmarker renders at compile time)
+- Preview re-renders on save of the `.md`; click-to-jump maps to cmarker's `lib.typ`, not the Markdown (cmarker renders with `eval`) — unless `--body-file` is used
 
 **Watch mode not updating:**
 - Verify `typst` is installed and in PATH
@@ -636,6 +640,29 @@ mdtypst check
   bibliography(meta.at("bibliography"), style: "chicago-notes", title: none, full: false)
 }
 ```
+
+### Preview Body-File Mode
+
+`preview --body-file <path.typ>` exists so a click in tinymist's preview resolves to a real file.
+`eval` gives every element it creates one span (SOURCE: typst v0.15.1, `foundations/mod.rs`,
+`SpanMode::Uniform`), so in the default driver every click resolves to cmarker's `lib.typ`.
+
+- **Generation.** `driver.GeneratorSource()` is the driver's own `{{var}}`/frontmatter machinery
+  plus `render-with-metadata(..., show-source: true)`, emitting the generated Typst in a
+  `<mdtypst-body-source>` metadata element. `typstcli.BodySource` runs it with
+  `typst eval --in -` (stdin; `mdfile` is root-absolute because a stdin document resolves
+  `read()` against `--root`) and `driver.WriteBody` writes it atomically (temp + rename).
+- **Why a function, not a bare `#include`.** cmarker evaluates its generated Typst with two
+  names of its own in scope, `html` and `rule` (SOURCE: cmarker 0.1.8 `lib.typ`), which an
+  included file cannot see (`unknown variable: html`, MEASURED). So the body file is
+  `#let mdtypst-body(html: none, rule: none, image: none) = [<generated>]`, and the driver
+  captures cmarker's `html`/`rule` with a raw-typst probe evaluated by cmarker and passes them,
+  plus its own `image` closure so image paths still resolve against the driver.
+- **Parity.** `TestBodyFileRenderMatchesEval` compiles each construct both ways and requires
+  byte-identical SVG pages.
+- **Refresh.** `previewbody.Watch` polls the `.md` (200 ms) and regenerates on any change; a
+  failed regeneration keeps the previous body file and says so on stderr.
+- The default driver is unchanged byte for byte when the flag is absent.
 
 ### Typst Invocation
 
