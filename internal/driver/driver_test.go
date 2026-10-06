@@ -201,3 +201,67 @@ func TestRenderBibliographyStyleIsOverridableAndDefaults(t *testing.T) {
 		t.Errorf("driver still hardcodes the style; the override cannot take effect:\n%s", got)
 	}
 }
+
+// The default driver must not change because --body-file exists: it evaluates
+// the body, and carries none of the body-file machinery.
+func TestRenderDefaultHasNoBodyFileMachinery(t *testing.T) {
+	got := Render("@local/mdtypst:0.1.0", "doc.md")
+	if !strings.Contains(got, "\n#body\n") {
+		t.Errorf("default driver must evaluate #body:\n%s", got)
+	}
+	for _, bad := range []string{"show-source", BodyFunc, "mdtypst-cmarker-scope"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("default driver contains body-file machinery %q", bad)
+		}
+	}
+}
+
+func TestRenderWithBodyImportImportsAndCallsTheBody(t *testing.T) {
+	got := RenderWith("@local/mdtypst:0.1.0", "doc.md", Options{BodyImport: `gen/my "body".typ`})
+	for _, want := range []string{
+		`#import "gen/my \"body\".typ": ` + BodyFunc,
+		"show-source: true",
+		"#" + BodyFunc + "(",
+		`read(sys.inputs.at("mdfile", default: "doc.md"))`,
+		"split-fill(",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("body-file driver missing %q\n---\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "\n#body\n") {
+		t.Errorf("body-file driver must not also evaluate #body:\n%s", got)
+	}
+}
+
+func TestGeneratorSourceSharesSubstitutionAndEmitsTheSource(t *testing.T) {
+	got := GeneratorSource()
+	for _, want := range []string{
+		"#let split-fill(src)",
+		`split-fill(read(sys.inputs.at("mdfile")))`,
+		"show-source: true",
+		"<mdtypst-body-source>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generator missing %q\n---\n%s", want, got)
+		}
+	}
+}
+
+func TestWriteBodyWrapsTheGeneratedTypstVerbatim(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "body.typ")
+	const gen = "\n= H\n #metadata(3)<mdline>Para\\.\n"
+	if err := WriteBody(p, gen); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "= ["+gen+"]\n") {
+		t.Errorf("body file does not carry the generated Typst verbatim:\n%s", b)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".*.tmp")); len(left) != 0 {
+		t.Errorf("temporary files left behind: %v", left)
+	}
+}

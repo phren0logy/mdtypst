@@ -1,6 +1,7 @@
 package typstcli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -254,4 +255,45 @@ func Fonts() ([]string, error) {
 		return nil, err
 	}
 	return strings.Split(strings.TrimSpace(string(out)), "\n"), nil
+}
+
+// BodySourceArgs is the typst argv that evaluates driver.GeneratorSource (read
+// from stdin) and prints cmarker's generated Typst for the body as a JSON
+// string. mdRootPath is the markdown's path relative to root, with a leading
+// "/": a document read from stdin has no directory of its own, so its read()
+// paths resolve against root (MEASURED, typst 0.15.1 (9dfd3a08)), and root is
+// not always the markdown's directory (a local template elsewhere widens it).
+//
+// `typst eval` rather than `typst query`: query prints a deprecation warning on
+// typst 0.15.1 naming eval as its replacement (MEASURED, 0.15.1 (9dfd3a08)).
+// No --font-path: the generator lays out a single metadata element, no text.
+func BodySourceArgs(root, mdRootPath string, values map[string]string) []string {
+	a := []string{"eval", "--root", root, "--input", "mdfile=" + mdRootPath}
+	a = append(a, inputArgs(values)...)
+	return append(a, "--in", "-", "query(<mdtypst-body-source>).first().value")
+}
+
+// BodySource runs typst on generator (driver.GeneratorSource) and returns
+// cmarker's generated Typst for the markdown body. typst's own diagnostics are
+// returned in the error, so a caller can report why a body was not refreshed.
+func BodySource(generator, root, mdRootPath string, values map[string]string) (string, error) {
+	cmd := exec.Command("typst", BodySourceArgs(root, mdRootPath, values)...)
+	cmd.Stdin = strings.NewReader(generator)
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("typst eval of the body generator failed: %w\n%s", err, strings.TrimSpace(stderr.String()))
+	}
+	var src string
+	if err := json.Unmarshal([]byte(stdout.String()), &src); err != nil {
+		return "", fmt.Errorf("typst eval of the body generator printed %q, not a JSON string: %w", truncate(stdout.String(), 200), err)
+	}
+	return src, nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
 }
