@@ -74,16 +74,9 @@ var tmpl = template.Must(template.New("driver").Parse(
 {{else}}#body
 {{end}}
 #if "signature" in meta { signature-block(..meta.at("signature")) }
-// appendix-title and appendix-font are optional: when absent, appendix()
-// supplies its own defaults.
-#if "appendix" in meta {
-  appendix(
-    read(meta.at("appendix")),
-    source: meta.at("appendix"),
-    ..if "appendix-title" in meta { (title: meta.at("appendix-title")) } else { (:) },
-    ..if "appendix-font" in meta { (font: meta.at("appendix-font")) } else { (:) },
-  )
-}
+// The bibliography comes before the appendix, so a template that prints it sets
+// the references at the end of the report's own text, ahead of the materials an
+// appendix lists.
 // bibliography-style is optional and defaults to the previous hardcoded value,
 // so a document that does not set it renders exactly as it did before. It takes
 // whatever bibliography() takes: a built-in style name or a path to a CSL
@@ -101,6 +94,16 @@ var tmpl = template.Must(template.New("driver").Parse(
     style: if "bibliography-style" in meta { meta.at("bibliography-style") } else { "chicago-notes" },
     title: none,
     full: false,
+  )
+}
+// appendix-title and appendix-font are optional: when absent, appendix()
+// supplies its own defaults.
+#if "appendix" in meta {
+  appendix(
+    read(meta.at("appendix")),
+    source: meta.at("appendix"),
+    ..if "appendix-title" in meta { (title: meta.at("appendix-title")) } else { (:) },
+    ..if "appendix-font" in meta { (font: meta.at("appendix-font")) } else { (:) },
   )
 }
 `))

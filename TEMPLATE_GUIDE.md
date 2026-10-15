@@ -8,7 +8,7 @@ mdtypst generates a Typst *driver* file (`.{stem}.mdtypst.typ`) beside your `.md
 
 1. Imports `@preview/cmarker:0.1.8` and calls `cmarker.render-with-metadata(read(sys.inputs.at("mdfile")))` to parse Markdown and decode YAML frontmatter into native Typst values.
 2. Imports your template and calls `#show: template.with(..meta)` — passing all frontmatter keys as named arguments.
-3. Emits optional tail sections (`signature-block`, `appendix`, `bibliography`) based on frontmatter.
+3. Emits optional tail sections based on frontmatter, in this order: `signature-block`, then `bibliography`, then `appendix`. A template that prints its bibliography therefore sets the references at the end of the report's own text, ahead of the materials an appendix lists.
 
 The driver is regenerated each time you run `mdtypst compile` or `mdtypst watch`. **Do not edit it directly.** Edit your `.md` instead.
 
