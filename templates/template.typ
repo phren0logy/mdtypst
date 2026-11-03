@@ -38,9 +38,11 @@
 #let _letterhead-column(lh) = [
   #if "logo" in lh and lh.at("logo") != none [
     // The CLI driver pre-builds the logo into an image (so a relative path
-    // resolves relative to the .md). A bare string path is still accepted for
-    // direct template use, where it resolves relative to the calling .typ.
-    #{ let _logo = lh.at("logo"); if type(_logo) == str { image(_logo, width: 100%) } else { _logo } }
+    // resolves relative to the .md), and applies `logo-width` there; this
+    // branch never sees a string from the CLI. A bare string path is still
+    // accepted for direct template use; it resolves relative to THIS file (so
+    // in practice, a local copy of the template), and gets the same width.
+    #{ let _logo = lh.at("logo"); if type(_logo) == str { image(_logo, width: logo-width(lh)) } else { _logo } }
     #v(0.5em)
   ]
   #text(size: 8pt)[

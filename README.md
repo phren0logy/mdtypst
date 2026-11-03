@@ -203,6 +203,7 @@ letterhead:
   contact: "hello@acme.example"
   address: "123 Main St\nSpringfield, USA"
   logo: logo.png
+  logo-width: "80%"   # optional; default 100% of the column
 bibliography: references.bib
 signature:
   name: "Jane Smith"
@@ -227,7 +228,7 @@ Your Markdown content here…
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
 | `confidentiality` | string / false | Footer notice text. Omitted or `false` → no footer |
-| `letterhead` | map | `{ name, contact, address, logo }` → cover letterhead column |
+| `letterhead` | map | `{ name, contact, address, logo, logo-width }` → cover letterhead column. `logo-width` is a Typst length or percentage of the column (e.g. `"80%"`, `"2.5in"`), default `100%` |
 | `bibliography` | path | `.bib` file → footnote citations (chicago-notes style) |
 | `signature` | map | `{ name, credentials: [...], closing, signature-space }` → signature block at end. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appended as an appendix |
@@ -537,6 +538,18 @@ not an alarm — and deliberately not a verdict, because typst's output cannot
 support one: **a chain where nothing resolved produces exactly the same
 warnings as a chain whose fallback worked.** Neither the number of lines nor
 the names in them tell you whether the document came out right.
+
+Read the names against the chain they came from, not on their own. A chain
+names its preferred faces first and walks past every one that is not
+installed, warning as it goes — so a healthy chain is noisy by construction,
+and a run that prints `unknown font family:` for a first-choice face is the
+fallback doing its job. Do not shorten a chain to quiet that warning: the
+entries it complains about are the ones a better-equipped machine would use.
+What is worth a second look is where each role *landed*: a role that fell
+all the way to the last entry of its chain (for the bundled template, the
+open-source floor — Libertinus Serif, Source Sans 3, DejaVu Sans Mono) on a
+machine you expected to have its own faces. `mdtypst check` shows the face
+each role resolved to and its position in the chain (`5th of 5`).
 
 Two questions *can* be answered exactly, and each has a flag.
 

@@ -102,6 +102,31 @@
 #let title-font = ("Helvetica Neue", "Segoe UI", "Arial", "Source Sans 3")
 #let mono-font = ("Menlo", "Consolas", "Courier New", "DejaVu Sans Mono")
 
+// ---- Letterhead logo ----
+//
+// The width of the letterhead logo, from a letterhead dictionary's optional
+// `logo-width`. Default 100% of the letterhead column, the width before the key
+// existed, so a document that does not set it renders exactly as it did. The
+// key exists because no single fixed width suits every image's proportions.
+//
+// Frontmatter YAML delivers a string, so "80%", "2.5in", "60mm" and the like are
+// parsed here; a Typst length, ratio or relative length passes through, for a
+// template calling this directly. Anything else is an error that names the key,
+// rather than a logo quietly drawn at some other size.
+#let logo-default-width = 100%
+#let logo-width(lh) = {
+  if type(lh) != dictionary or "logo-width" not in lh or lh.at("logo-width") == none {
+    return logo-default-width
+  }
+  let w = lh.at("logo-width")
+  if type(w) in (length, ratio, relative) { return w }
+  assert(
+    type(w) == str and w.trim().match(regex("^\d+(\.\d+)?(%|pt|mm|cm|in|em)$")) != none,
+    message: "letterhead.logo-width must be a Typst length or percentage such as \"80%\" or \"2.5in\"; got " + repr(w),
+  )
+  eval(w.trim())
+}
+
 // ---- Signature block ----
 #let signature-block(name: "", credentials: (), closing: "Sincerely,", signature-space: 0.6in) = {
   // The spacer sits outside the unbreakable block so that only the closing,

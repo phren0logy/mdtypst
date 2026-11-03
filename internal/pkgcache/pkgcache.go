@@ -229,7 +229,7 @@ func Ensure() (Result, error) {
 // Ensure's failure is survivable and Require's is not, and the difference is
 // what the caller is about to do with the package. `mdtypst --version` and
 // `mdtypst --help` do not need it installed, so main() warns and carries on. A
-// compile does: the generated driver imports `signature-block` and `appendix`
+// compile does: the generated driver imports `signature-block`, `appendix` and `logo-width`
 // from it, so the document is partly typeset by whatever is in that directory.
 //
 // MEASURED 2026-09-20 (Linux, this package's own version directory made
@@ -244,7 +244,7 @@ func Ensure() (Result, error) {
 func Require() (Result, error) {
 	res, err := Ensure()
 	if err != nil {
-		return res, fmt.Errorf("the @local/mdtypst template package at %s is not the one this mdtypst carries, and could not be replaced: %w\n\nThe generated driver imports signature-block and appendix from that package, so compiling now would typeset part of the document with a template this build does not ship. Make the directory writable, or delete it so it can be reinstalled", res.Dir, err)
+		return res, fmt.Errorf("the @local/mdtypst template package at %s is not the one this mdtypst carries, and could not be replaced: %w\n\nThe generated driver imports signature-block, appendix and logo-width from that package, so compiling now would typeset part of the document with a template this build does not ship. Make the directory writable, or delete it so it can be reinstalled", res.Dir, err)
 	}
 	// Belt and braces: a write that reported success but left the directory
 	// disagreeing with the bundle is a state no caller should compile under,
