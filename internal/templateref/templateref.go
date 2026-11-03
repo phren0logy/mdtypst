@@ -30,7 +30,13 @@ import (
 // 0.5.0 adds `font:` to appendix(), fed by the `appendix-font` frontmatter key.
 // The default is unchanged, but a driver from this build passes an argument an
 // older installed package would reject, so it is a minor bump.
-const Version = "0.5.0"
+//
+// 0.6.0 adds `letterhead.logo-width` (default 80% of the letterhead column; it
+// was a fixed 100%) and exports `logo-width`, which the driver imports — an
+// older installed package lacks it, so the driver would not compile against
+// one. The default also changes how every letterhead cover looks, including a
+// reissue of a report first rendered under 0.5.0.
+const Version = "0.6.0"
 
 type Ref struct {
 	Import string // Typst import path for the driver's #import

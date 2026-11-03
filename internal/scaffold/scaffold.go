@@ -32,6 +32,7 @@ toc-depth: {{.TOCDepth}}
 #   name: "Your Org"
 #   contact: "you@example.com"
 #   logo: logo.png             # relative to this .md
+#   logo-width: "80%"          # optional; length or % of the column
 # signature:
 #   name: "Your Name"
 #   credentials: ["Title"]

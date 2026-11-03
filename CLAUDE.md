@@ -369,7 +369,7 @@ YAML frontmatter, **kebab-case** keys:
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
 | `confidentiality` | string / false | Footer notice text. Omitted or `false` → no footer |
-| `letterhead` | map | `{ name, contact, address, logo }` → cover-page letterhead column |
+| `letterhead` | map | `{ name, contact, address, logo, logo-width }` → cover-page letterhead column. `logo-width`: Typst length or percentage, default `80%`, applied by the driver (`logo-width()` in `lib.typ`) |
 | `bibliography` | path | `.bib` file → `#bibliography(style: "chicago-notes")` |
 | `signature` | map | `{ name, credentials: [...], closing, signature-space }` → appended signature block. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appended as an appendix |

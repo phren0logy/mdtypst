@@ -255,7 +255,7 @@ All frontmatter keys use **kebab-case**:
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
 | `confidentiality` | string / false | Footer notice. Omitted or `false` → no footer |
-| `letterhead` | map | Cover letterhead: `{ name, contact, address, logo }` |
+| `letterhead` | map | Cover letterhead: `{ name, contact, address, logo, logo-width }` |
 | `bibliography` | path | `.bib` file → chicago-notes footnote citations |
 | `signature` | map | `{ name, credentials: [...], closing, signature-space }` → signature block. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appendix section |
@@ -276,9 +276,14 @@ letterhead:
     123 Main St
     Springfield, USA
   logo: logo.png
+  logo-width: "80%"   # optional; default 80%
 ```
 
 **Note:** Like `bibliography` and `appendix`, the `logo` path is resolved relative to the `.md` file. The logo image must live at or below the document directory.
+
+`logo-width` sets how wide the logo is drawn: a percentage of the letterhead column (`"80%"`) or a Typst length (`"2.5in"`, `"60mm"`, `"144pt"`, `"10em"`). It defaults to `80%`. Anything else (`"big"`, a bare `80`) stops the compile with an error naming `letterhead.logo-width`, rather than drawing the logo at some other size. Before mdtypst 0.8.0 (template package 0.6.0) the width was a fixed `100%`, so a report rendered before and reissued after that release has a smaller logo unless its front matter sets `logo-width: "100%"`.
+
+**The driver applies the width, not the template.** The generated driver turns `letterhead.logo` into a finished `image(...)` before calling your template's `template()`, so a custom template that places `letterhead.logo` gets the configured width without doing anything — and a width set inside the template would have no effect on it. The `logo-width(lh)` helper is exported by `@local/mdtypst` if a template wants the same parsing for something else.
 
 ### Citations
 
