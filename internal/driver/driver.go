@@ -60,8 +60,8 @@ var tmpl = template.Must(template.New("driver").Parse(
     let lh = meta.letterhead
     // The width is applied HERE, not in the template: the template receives
     // a finished image, so a width set there would never take effect. That
-    // holds for a house template too. logo-width defaults to 80% of the
-    // letterhead column (lib.typ).
+    // holds for a house template too. logo-width defaults to 100% of the
+    // letterhead column (lib.typ), the width before the key existed.
     if "logo" in lh and type(lh.logo) == str {
       lh.logo = image(lh.logo, width: logo-width(lh))
       meta.letterhead = lh

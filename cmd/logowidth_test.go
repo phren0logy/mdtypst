@@ -82,22 +82,25 @@ func evalImageWidths(in, root, want string, extra ...string) (string, error) {
 	return strings.Trim(strings.TrimSpace(stdout.String()), `"`), nil
 }
 
-// LCA-1856. A document that does not set logo-width gets 80% of the letterhead
-// column. The mutation this pins: restore `width: 100%` in the driver, and the
-// width read back is 100%.
-func TestLogoWidthDefaultsTo80Percent(t *testing.T) {
-	got, err := logoWidths(t, "@local/mdtypst:"+templateref.Version, "", "", "80%")
+// LCA-1856. A document that does not set logo-width gets 100% of the
+// letterhead column, the width it had before the key existed, so nothing
+// changes for a document that does not opt in.
+func TestLogoWidthDefaultsTo100Percent(t *testing.T) {
+	got, err := logoWidths(t, "@local/mdtypst:"+templateref.Version, "", "", "100%")
 	if err != nil {
 		t.Fatalf("compile failed:\n%s", got)
 	}
 	if got != "ok" {
-		t.Errorf("logo width with no logo-width key: want 80%%, got %s", got)
+		t.Errorf("logo width with no logo-width key: want 100%%, got %s", got)
 	}
 }
 
-// An explicit length or percentage is honoured exactly.
+// An explicit length or percentage is honoured exactly. The mutation this
+// pins: restore a fixed `width: 100%` in the driver, and every non-100% case
+// reads back 100%.
 func TestLogoWidthExplicitValueIsHonoured(t *testing.T) {
 	for in, want := range map[string]string{
+		`"80%"`:   `80%`,
 		`"55%"`:   `55%`,
 		`"100%"`:  `100%`,
 		`"2.5in"`: `2.5in`,
@@ -117,19 +120,19 @@ func TestLogoWidthExplicitValueIsHonoured(t *testing.T) {
 }
 
 // The width is applied by the driver, so a house template that only places the
-// pre-built image gets it too — including the 80% default.
+// pre-built image gets it too, and the 100% default.
 func TestLogoWidthReachesAHouseTemplate(t *testing.T) {
 	const house = `#let template(letterhead: none, ..rest, body) = {
   if letterhead != none { letterhead.logo }
   body
 }
 `
-	got, err := logoWidths(t, "house.typ", house, "", "80%")
+	got, err := logoWidths(t, "house.typ", house, "", "100%")
 	if err != nil {
 		t.Fatalf("compile failed:\n%s", got)
 	}
 	if got != "ok" {
-		t.Errorf("house template default: want 80%%, got %s", got)
+		t.Errorf("house template default: want 100%%, got %s", got)
 	}
 	got, err = logoWidths(t, "house.typ", house, "  logo-width: \"1.75in\"\n", "1.75in")
 	if err != nil {
@@ -144,7 +147,7 @@ func TestLogoWidthReachesAHouseTemplate(t *testing.T) {
 // key, rather than drawing the logo at some other size.
 func TestLogoWidthRejectsANonLength(t *testing.T) {
 	for _, in := range []string{`"big"`, `80`, `"80"`, `"80% + 1cm"`} {
-		got, err := logoWidths(t, "@local/mdtypst:"+templateref.Version, "", "  logo-width: "+in+"\n", "80%")
+		got, err := logoWidths(t, "@local/mdtypst:"+templateref.Version, "", "  logo-width: "+in+"\n", "100%")
 		if err == nil {
 			t.Errorf("logo-width %s: want a compile error, got widths %s", in, got)
 			continue
@@ -177,7 +180,7 @@ func TestLogoWidthDirectTemplateUse(t *testing.T) {
 	}
 	writeSyntheticLogo(t, filepath.Join(dir, "logo.png"))
 	for lh, want := range map[string]string{
-		``:                      `80%`,
+		``:                      `100%`,
 		`, logo-width: "1.5in"`: `1.5in`,
 		`, logo-width: 40%`:     `40%`,
 	} {

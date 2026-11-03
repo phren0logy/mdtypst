@@ -31,11 +31,10 @@ import (
 // The default is unchanged, but a driver from this build passes an argument an
 // older installed package would reject, so it is a minor bump.
 //
-// 0.6.0 adds `letterhead.logo-width` (default 80% of the letterhead column; it
-// was a fixed 100%) and exports `logo-width`, which the driver imports — an
-// older installed package lacks it, so the driver would not compile against
-// one. The default also changes how every letterhead cover looks, including a
-// reissue of a report first rendered under 0.5.0.
+// 0.6.0 adds `letterhead.logo-width` (default 100% of the letterhead column,
+// the previous fixed width, so output is unchanged when it is not set) and
+// exports `logo-width`, which the driver imports — an older installed package
+// lacks it, so the driver would not compile against one.
 const Version = "0.6.0"
 
 type Ref struct {

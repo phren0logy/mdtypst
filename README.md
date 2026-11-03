@@ -203,7 +203,7 @@ letterhead:
   contact: "hello@acme.example"
   address: "123 Main St\nSpringfield, USA"
   logo: logo.png
-  logo-width: "80%"   # optional; the default
+  logo-width: "80%"   # optional; default 100% of the column
 bibliography: references.bib
 signature:
   name: "Jane Smith"
@@ -228,7 +228,7 @@ Your Markdown content here…
 | `show-toc` | bool | Show table of contents |
 | `toc-depth` | int / none | TOC depth |
 | `confidentiality` | string / false | Footer notice text. Omitted or `false` → no footer |
-| `letterhead` | map | `{ name, contact, address, logo, logo-width }` → cover letterhead column. `logo-width` is a Typst length or percentage of the column (`"80%"`, `"2.5in"`), default `80%` |
+| `letterhead` | map | `{ name, contact, address, logo, logo-width }` → cover letterhead column. `logo-width` is a Typst length or percentage of the column (e.g. `"80%"`, `"2.5in"`), default `100%` |
 | `bibliography` | path | `.bib` file → footnote citations (chicago-notes style) |
 | `signature` | map | `{ name, credentials: [...], closing, signature-space }` → signature block at end. `closing` defaults to `Sincerely,` |
 | `appendix` | path | Text file → appended as an appendix |
