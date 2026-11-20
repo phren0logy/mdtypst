@@ -107,8 +107,15 @@
   // Butterick is deliberately undogmatic here ("try it, see how it looks"),
   // because suppressing widows leaves gaps at the foot of the page that can be
   // worse than the widow. Raise above 100% only if a specific page needs it.
+  //
+  // hyphenate: auto — hyphenate only where a paragraph is justified. Butterick
+  // treats hyphenation as necessary for justified text and optional for
+  // ragged-right text, where it buys little and costs a broken word (a firm
+  // name or a defined term split across lines reads badly). Typst's `auto`
+  // follows `par.justify`, so a document or house template that turns
+  // justification on gets hyphenation with it.
   set text(font: body-font, size: 12pt, lang: "en", kerning: true, ligatures: true,
-    number-type: "old-style", hyphenate: true,
+    number-type: "old-style", hyphenate: auto,
     costs: (widow: 100%, orphan: 100%))
   set par(justify: false, leading: 0.6em, spacing: 1.0em)
 
@@ -122,8 +129,22 @@
   set page(
     paper: "us-letter",
     margin: (top: margin-top, bottom: margin-bottom, left: margin-x, right: margin-x),
-    footer: if conf-content == none { none } else {
-      place(center + horizon, text(size: 8pt, font: heading-font, tracking: footer-tracking, fill: header-gray, conf-content))
+    // Page numbers. With a cover, the running head below carries "Page N of
+    // M"; without one, nothing did, so a multipage letter or memo went out
+    // unnumbered. The footer numbers it instead: a reader can tell the copy
+    // is complete and a loose page can be put back. A one-page document gets
+    // no number. The confidentiality notice, when set, sits above it.
+    footer: context {
+      let total = counter(page).final().first()
+      let numbered = not show-cover and total > 1
+      if conf-content == none and not numbered { return }
+      set align(center + horizon)
+      set text(size: 8pt, font: heading-font, fill: header-gray, number-type: "lining")
+      if conf-content != none { text(tracking: footer-tracking, conf-content) }
+      if numbered {
+        if conf-content != none { linebreak() }
+        [Page #counter(page).display() of #total]
+      }
     },
     footer-descent: 0.5in,
   )
@@ -142,22 +163,28 @@
   // subordinate distance rather than at v(below) + inter-block gap + v(above).
   // above/below spacing is also weak, so it vanishes at the top of a page and
   // the old `if not section-page-breaks { v(1em) }` guard is unnecessary.
+  //
+  // Space above each heading is clearly larger than the space below it, so a
+  // heading reads as the start of what follows rather than the end of what
+  // precedes it. Level 2 in particular used to sit 1em below the previous
+  // paragraph, the same as the gap between two paragraphs, so it floated.
   show heading.where(level: 1): it => {
     // "page break before" — top-level sections start a new page in long
     // documents. weak: true collapses the break when one has just occurred
     // (after the cover, or at the document start), so no blank page appears.
     if section-page-breaks { pagebreak(weak: true) }
-    block(sticky: true, breakable: false, above: 1.5em, below: 0.8em)[
+    block(sticky: true, breakable: false, above: 2.2em, below: 0.8em)[
       #text(font: heading-font, size: 12.5pt, weight: "semibold", tracking: caps-tracking, features: ("smcp",), number-type: "lining", it.body)
     ]
   }
-  show heading.where(level: 2): it => block(sticky: true, breakable: false, above: 1em, below: 0.6em)[
+  show heading.where(level: 2): it => block(sticky: true, breakable: false, above: 1.9em, below: 0.6em)[
     #text(font: heading-font, size: 12pt, weight: "regular", tracking: caps-tracking, features: ("smcp",), number-type: "lining", it.body)
   ]
-  show heading.where(level: 3): it => block(sticky: true)[
-    #v(0.5em)
-    #text(font: heading-font, size: 11pt, weight: "regular", number-type: "lining", it.body)
-    #v(0.1em)
+  // Level 3 is set at body size in the semibold: a heading smaller and lighter
+  // than the text under it reads as a caption, not a heading. Butterick: a
+  // heading need not be bigger than body text, but should not be smaller.
+  show heading.where(level: 3): it => block(sticky: true, breakable: false, above: 1.5em, below: 0.5em)[
+    #text(font: heading-font, size: 12pt, weight: "semibold", number-type: "lining", it.body)
   ]
 
   // Butterick's "keep with next paragraph" has no counterpart that reaches
@@ -188,8 +215,10 @@
   // auto-appended.
   show link: it => {
     if type(it.dest) == str {
-      // External URL.
-      text(fill: link-color, it)
+      // External URL. A mailto: link stays in the text color: an email
+      // address in a letterhead or signature is contact information, not a
+      // link the reader is invited to follow.
+      if it.dest.starts-with("mailto:") { it } else { text(fill: link-color, it) }
     } else if type(it.dest) == label {
       // Markdown anchor link to a heading, [text](#slug). (TOC and footnote
       // links use location destinations, not labels, so they are untouched.)
