@@ -377,6 +377,7 @@ YAML frontmatter, **kebab-case** keys:
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
 | `appendix-title` | string | Heading for the appendix. Default `Appendix` |
 | `appendix-font` | string / list | Family, or fallback list, for the appendix file list. Default: the bundled `mono-font` chain |
+| `fonts` | map | Per-document typefaces, by role: `body`, `heading`, `title`, `mono`. Each is a family or a list of families, put in front of the template's own chain (which stays as the fallback). Any other role is an error. The appendix file list follows `appendix-font`, not `fonts.mono` |
 | `vars` | list | Fillable template variables. Each entry: `name` (required, `[A-Za-z0-9_-]+`), `prompt` (form label, defaults to `name`), `default` (pre-filled value), `required` (bool, default `false` — must resolve to a non-empty value). Consumed by the CLI, never passed to the template. |
 
 Unknown keys are absorbed by the template's `..rest` sink and ignored.

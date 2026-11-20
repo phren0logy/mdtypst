@@ -236,6 +236,7 @@ Your Markdown content here…
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
 | `appendix-title` | string | Heading for the appendix. Default `Appendix` |
 | `appendix-font` | string / list | Family, or fallback list, for the appendix file list. Default: the bundled `mono-font` chain |
+| `fonts` | map | Per-document typefaces, by role: `body`, `heading`, `title`, `mono`. Each is a family or a list of families, put in front of the template's own chain (which stays as the fallback). Any other role is an error. The appendix file list follows `appendix-font`, not `fonts.mono` |
 | `vars` | list | Fillable template variables (see [Template variables](#template-variables) below) |
 
 Path values (`bibliography`, `appendix`, `letterhead.logo`) are relative to the `.md` file.

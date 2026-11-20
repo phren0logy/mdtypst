@@ -35,6 +35,37 @@
   else { () }
 }
 
+// The `fonts:` frontmatter key: a document names its own families per role,
+// and they go IN FRONT of the template's chain, which stays behind them as the
+// fallback. So a document can ask for a commercial face it owns without the
+// template naming one, and still renders on a machine that lacks it.
+//
+//   fonts:
+//     body: "Iowan Old Style"                 # a string, or
+//     heading: ["Avenir Next", "Avenir"]      # a list, tried in order
+//
+// Roles: body, heading, title, mono. Any other key is an error that names it,
+// rather than a typo that silently changes nothing.
+#let _font-roles = ("body", "heading", "title", "mono")
+#let _font-chain(fonts, role, default) = {
+  if fonts == none { return default }
+  assert(type(fonts) == dictionary,
+    message: "fonts: must be a mapping of role to family, e.g. fonts: { body: \"Palatino\" }; got " + repr(fonts))
+  for key in fonts.keys() {
+    assert(key in _font-roles,
+      message: "fonts: unknown role " + repr(key) + "; the roles are " + _font-roles.join(", "))
+  }
+  let v = fonts.at(role, default: none)
+  if v == none { return default }
+  let mine = if type(v) == str { (v,) } else if type(v) == array { v } else {
+    panic("fonts." + role + " must be a family name or a list of them; got " + repr(v))
+  }
+  for f in mine {
+    assert(type(f) == str, message: "fonts." + role + " entries must be family names; got " + repr(f))
+  }
+  mine + default
+}
+
 #let _letterhead-column(lh) = [
   #if "logo" in lh and lh.at("logo") != none [
     // The CLI driver pre-builds the logo into an image (so a relative path
@@ -52,7 +83,7 @@
   ]
 ]
 
-#let _title-column(title, author, date, show-author, show-toc, toc-depth) = [
+#let _title-column(title, author, date, show-author, show-toc, toc-depth, title-font: title-font, heading-font: heading-font) = [
   // No explicit weight: a display face may carry its own, and forcing "bold"
   // could synthesize faux bold. Lining figures (caps context).
   // hyphenate: false — a hyphen-broken word in 24pt small caps reads as a typo,
@@ -91,6 +122,7 @@
   toc-depth: none,
   confidentiality: none,
   letterhead: none,
+  fonts: none,
   ..rest,
   body,
 ) = {
@@ -114,6 +146,14 @@
   // name or a defined term split across lines reads badly). Typst's `auto`
   // follows `par.justify`, so a document or house template that turns
   // justification on gets hyphenation with it.
+  // Per-document fonts (see _font-chain). These shadow the lib.typ chains for
+  // the rest of this function, so every use below picks up the document's
+  // families with the template's own chain behind them.
+  let body-font = _font-chain(fonts, "body", body-font)
+  let heading-font = _font-chain(fonts, "heading", heading-font)
+  let title-font = _font-chain(fonts, "title", title-font)
+  let mono-font = _font-chain(fonts, "mono", mono-font)
+
   set text(font: body-font, size: 12pt, lang: "en", kerning: true, ligatures: true,
     number-type: "old-style", hyphenate: auto,
     costs: (widow: 100%, orphan: 100%))
@@ -252,10 +292,10 @@
       grid(
         columns: (1.25in, 1fr), column-gutter: 0.4in,
         _letterhead-column(letterhead),
-        _title-column(title, author, date, show-author, show-toc, toc-depth),
+        _title-column(title, author, date, show-author, show-toc, toc-depth, title-font: title-font, heading-font: heading-font),
       )
     } else {
-      _title-column(title, author, date, show-author, show-toc, toc-depth)
+      _title-column(title, author, date, show-author, show-toc, toc-depth, title-font: title-font, heading-font: heading-font)
     }
     pagebreak()
   }

@@ -266,6 +266,7 @@ All frontmatter keys use **kebab-case**:
 | `section-page-breaks` | bool | Start every level-1 heading on a new page. Default `false`. Butterick recommends it for long documents; wrong for letters |
 | `appendix-title` | string | Heading for the appendix. Default `Appendix` |
 | `appendix-font` | string / list | Family, or fallback list, for the appendix file list. Default: the bundled `mono-font` chain |
+| `fonts` | map | Per-document typefaces, by role: `body`, `heading`, `title`, `mono`. Each is a family or a list of families, put in front of the template's own chain (which stays as the fallback). Any other role is an error. The appendix file list follows `appendix-font`, not `fonts.mono` |
 
 Path values are relative to the `.md` file.
 
@@ -315,6 +316,25 @@ is a hard compile error (so broken cross-references are caught).
 
 External links (`[text](https://…)`) keep the accent color but no small caps or page number. The
 table of contents and footnotes are unaffected.
+
+## Fonts in one document
+
+To set a typeface for one document without copying the template, name it in
+the frontmatter. Your families go in front of the template's chain, so the
+document still renders, in the template's faces, on a machine without them:
+
+```yaml
+fonts:
+  body: "Iowan Old Style"
+  heading: ["Avenir Next", "Avenir"]
+```
+
+Roles are `body`, `heading`, `title` and `mono`; any other key stops the
+compile with an error naming it. This is the way to use a commercial face you
+own: the bundled template names only stock-OS and open-source families, since
+most readers of a shared template do not own the commercial ones. A family that
+is not installed is reported by the usual `fonts: typst did not find …` line.
+`mdtypst check` reads the template's chains, not a document's `fonts:` key.
 
 ## Fonts in your own template
 

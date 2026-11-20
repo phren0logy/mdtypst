@@ -468,3 +468,59 @@ func TestTheBundledTemplateGetsNoShadowingNote(t *testing.T) {
 		t.Errorf("the bundled template supplies the helpers; it cannot shadow them. Got %q", stderr)
 	}
 }
+
+// `fonts:` puts a document's own families in front of a role's chain, and its
+// absence leaves every chain as it was. As with appendix-font, the family named
+// exists on no machine, so typst's "unknown font family" warning for it is
+// proof the key reached `set text(font: …)` — and its absence from the keyless
+// compile is proof the default did not change underneath.
+//
+// The mutation this pins: drop the `let body-font = _font-chain(…)` line from
+// the template, and the first compile stops naming the family.
+func TestFontsFromFrontmatterReachTheBodyText(t *testing.T) {
+	requireTypst(t)
+	const family = "Mdtypst Body Probe"
+	for _, withKey := range []bool{true, false} {
+		t.Run(map[bool]string{true: "with fonts", false: "without"}[withKey], func(t *testing.T) {
+			md, out := fixture(t)
+			front := "---\ntitle: \"Fonts\"\n"
+			if withKey {
+				front += "fonts:\n  body: \"" + family + "\"\n"
+			}
+			if err := os.WriteFile(md, []byte(front+"---\n\n# Heading\n\nBody text.\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stderr, err := runCompile(t, md, out)
+			if err != nil {
+				t.Fatalf("compile failed: %v\n%s", err, stderr)
+			}
+			named := strings.Contains(strings.ToLower(stderr), strings.ToLower(family))
+			if withKey && !named {
+				t.Errorf("fonts.body %q did not reach the body text: typst never looked for it.\nstderr:\n%s", family, stderr)
+			}
+			if !withKey && named {
+				t.Errorf("without fonts: the body asked for %q: the default changed.\nstderr:\n%s", family, stderr)
+			}
+			if _, err := os.Stat(out); err != nil {
+				t.Errorf("no PDF was produced: %v", err)
+			}
+		})
+	}
+}
+
+// A misspelled role is an error that names it, not a key that silently changes
+// nothing.
+func TestAnUnknownFontRoleStopsTheCompile(t *testing.T) {
+	requireTypst(t)
+	md, out := fixture(t)
+	if err := os.WriteFile(md, []byte("---\ntitle: \"Fonts\"\nfonts:\n  boddy: \"Georgia\"\n---\n\nBody text.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := runCompile(t, md, out)
+	if err == nil {
+		t.Fatalf("a misspelled fonts role compiled; it must fail.\nstderr:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "boddy") {
+		t.Errorf("the error must name the unknown role; got:\n%s", stderr)
+	}
+}
