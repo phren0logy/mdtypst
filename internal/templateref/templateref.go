@@ -35,7 +35,12 @@ import (
 // the previous fixed width, so output is unchanged when it is not set) and
 // exports `logo-width`, which the driver imports — an older installed package
 // lacks it, so the driver would not compile against one.
-const Version = "0.6.0"
+//
+// 0.7.0 adds the `fonts:` frontmatter key: a document puts its own families in
+// front of any role's chain (body, heading, title, mono). Documents that do
+// not set it render exactly as before; one that does would be silently
+// ignored by an older installed package, so it is a minor bump.
+const Version = "0.7.0"
 
 type Ref struct {
 	Import string // Typst import path for the driver's #import
