@@ -212,6 +212,9 @@ The bundled `@local/mdtypst` template supports:
 
 - Cover page with optional letterhead column (`letterhead:` frontmatter)
 - Running header naming the first author, with page numbers (after the cover)
+- Without a cover, "Page N of M" in the footer of any document longer than one page
+- Hyphenation only in justified text (`hyphenate: auto`); ragged-right text is not hyphenated
+- Email (`mailto:`) links in the text color; other external links in the accent color
 - Table of contents (`show-toc: true`)
 - Confidentiality footer (`confidentiality:` frontmatter; absent by default)
 - Signature block (`signature:` frontmatter)
